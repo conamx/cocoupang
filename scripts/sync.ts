@@ -21,6 +21,7 @@ import { repairPrelock } from './repair-prelock';
 import { repairSwitches } from './repair-switches';
 import { wowCheck } from './wow-check';
 import { siteCheck } from './site-check';
+import { indexNowAll } from './indexnow-all';
 import { fetchGoldboxRaw, searchProducts } from '@/lib/coupang';
 
 async function revalidate(scope: 'coupang') {
@@ -146,6 +147,8 @@ async function main() {
     console.log(JSON.stringify(await siteCheck(), null, 2));
   } else if (job === 'wow') {
     console.log(JSON.stringify(await wowCheck(), null, 2));
+  } else if (job === 'indexnow-all') {
+    console.log(await indexNowAll());
   } else if (job === 'stats') {
     console.log(JSON.stringify(await stats(), null, 2));
   } else if (job === 'posts-dry' || job === 'posts') {
