@@ -588,8 +588,10 @@ async function alsoUpdate(items: CoupangItem[], skip: string): Promise<number> {
  *  - 바뀐 내역은 option_changes 에 남김 (12월 배포 때 상품 페이지에 "옵션 변경: ○○ → ○○" 표시용)
  *  - 상품명·구매 링크도 새 옵션으로 (직접 등록 상품은 이름만 유지)
  */
-const RELOCK_DAYS = 3;
-const RELOCK_DAYS_AGAIN = 7; // 최근 30일 안에 이미 갈아탄 상품은 더 오래 지켜본 뒤에만
+// 12/1: 3 → 2, 7 → 4. 재확인 호출의 절반 가까이가 '찾았지만 옵션 달라 못 갱신'으로 헛돌아서 (매시간 약 40건, 묶인 상품 919개)
+// (횟수는 '연속으로 다른 옵션이 나온 재확인 횟수' — 재확인은 20시간 넘게 지난 상품만 하므로 실제로는 2~4일 이상 간격)
+const RELOCK_DAYS = 2;
+const RELOCK_DAYS_AGAIN = 4; // 최근 30일 안에 이미 갈아탄 상품은 더 오래 지켜본 뒤에만
 async function relockOption(
   p: { id: string; name: string; source: string; vendor_item_id: string | null },
   hit: CoupangItem,

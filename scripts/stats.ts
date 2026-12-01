@@ -50,7 +50,12 @@ export async function stats() {
     SELECT left(from_name, 30) AS "전", left(to_name, 30) AS "후", to_char(changed_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI') AS at
     FROM option_changes ORDER BY changed_at DESC LIMIT 10`).catch(() => []);
   const [dbsize] = await q<{ mb: number }>(sql`SELECT round(pg_database_size(current_database()) / 1048576.0, 1)::float AS mb`);
-  return { 상품: age, 수집경로별: bySource, '기록된 날 수 분포': days, 가격기록: hist, 'DB 전체 MB': dbsize.mb,
+  // 표별 용량 (12/1 추가: 무료 500MB 한도 대비 무엇이 큰지)
+  const tables = await q<{ name: string; mb: number }>(sql`
+    SELECT c.relname AS name, round(pg_total_relation_size(c.oid) / 1048576.0, 1)::float AS mb
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 10`);
+  return { 상품: age, 수집경로별: bySource, '기록된 날 수 분포': days, 가격기록: hist, 'DB 전체 MB': dbsize.mb, '표별 MB': Object.fromEntries(tables.map((t) => [t.name, t.mb])),
     '판매종료 의심(사흘 연속 못 찾음)': ended[0].n, '하루 못 찾음': ended[0].miss1, '이틀 연속 못 찾음': ended[0].miss2,
     '찾았지만 옵션 달라 못 갱신': ended[0].optdiff, '그중 3일 넘음': ended[0].optdiff3,
     '판매자 자동 전환(24시간)': sw.n, '대체 후보 있는 상품': succ.n, '최근 판매자 전환': swList,
