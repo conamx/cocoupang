@@ -71,7 +71,7 @@ PY
   fi
 fi
 # 봇 방문 요약은 1시간에 한 번 (사이트의 /api/crawl-stats 로 보임 — 방문 수·응답 코드만, 개인정보 없음)
-if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +55)" ]; }; then
+if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +18)" ]; }; then
   tail -n 150000 "$ALOG" | python3 -c '
 import json, sys, time, collections
 now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot"]
@@ -97,6 +97,10 @@ for name, sec in win.items():
             if du > 10: slow[b] += 1
     out[name] = {b: {"요청": sum(v.values()), "응답코드": dict(v), "10초넘음": slow[b]} for b, v in sorted(c.items(), key=lambda x: -sum(x[1].values()))}
 yeti = [x for x in rows if x[1] == "yeti"]
+nf = collections.Counter(uri.split("?")[0][:100] for ts, b, st, du, uri in rows if st == 404 and now - ts <= 86400)
+out["404 많은 주소(24시간)"] = dict(nf.most_common(15))
+home = [x for x in rows if x[1] in ("yeti", "googlebot") and x[4] in ("/", "/?")]
+out["홈(/) 수집"] = [{"봇": b, "UTC": time.strftime("%m-%d %H:%M", time.gmtime(ts)), "코드": st} for ts, b, st, du, uri in home[-5:]]
 out["네이버 최근 방문"] = [{"UTC": time.strftime("%m-%d %H:%M", time.gmtime(ts)), "코드": st, "초": round(du, 2), "주소": uri[:90]} for ts, b, st, du, uri in yeti[-15:]]
 print(json.dumps(out, ensure_ascii=False, indent=1))
 ' > "$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
