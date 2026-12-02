@@ -43,6 +43,67 @@ if systemctl is-active -q shareinfo; then
   fi
 fi
 
+# 접속 기록 + 검색 봇 방문 요약 (12/2): 네이버가 11월 장애 뒤 다시 수집하지 않아서, 봇이 실제로 오는지·무슨 응답을 받는지 보려고.
+#  - 11/24 load.sh 가 실패한 이유: 설정 확인(caddy validate)을 root 로 돌리면서 기록 파일을 root 소유로 만들어 Caddy 가 못 열었음
+#    → 파일을 먼저 만들고 caddy 소유로 바꾼 뒤 확인·적용. 적용이 안 되면 원래 설정으로 되돌리고 다시 시도하지 않음.
+#  - 함께: 서버 IP 로 바로 들어오는 요청(:80)은 사이트를 그대로 보여주지 말고 도메인으로 넘김 (같은 내용이 두 주소로 보이지 않게)
+CF=/etc/caddy/Caddyfile
+ALOG=/var/log/caddy/access.log
+SDIR=/var/lib/shareinfo
+mkdir -p "$SDIR"
+if [ -f "$CF" ] && ! grep -q 'access.log' "$CF" && [ ! -f "$SDIR/no-access-log" ]; then
+  mkdir -p /var/log/caddy && touch "$ALOG" && chown -R caddy:caddy /var/log/caddy
+  cp "$CF" "$CF.bak-log"
+  python3 - "$CF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s = re.sub(r"(?m)^shareinfo\.co\.kr \{\n", "shareinfo.co.kr {\n\tlog {\n\t\toutput file /var/log/caddy/access.log\n\t\tformat json\n\t}\n", s, count=1)
+s = re.sub(r":80 \{\n\treverse_proxy 127\.0\.0\.1:3000\n\}", ":80 {\n\tredir https://shareinfo.co.kr{uri} permanent\n}", s)
+open(p, "w").write(s)
+PY
+  if caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && chown -R caddy:caddy /var/log/caddy && systemctl reload caddy; then
+    echo "접속 기록 켬"
+  else
+    cp "$CF.bak-log" "$CF"; chown -R caddy:caddy /var/log/caddy; systemctl reload caddy || true
+    journalctl -u caddy -n 8 --no-pager > "$SDIR/caddy-log-error.txt" 2>&1 || true
+    touch "$SDIR/no-access-log"
+    echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
+  fi
+fi
+# 봇 방문 요약은 1시간에 한 번 (사이트의 /api/crawl-stats 로 보임 — 방문 수·응답 코드만, 개인정보 없음)
+if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +55)" ]; }; then
+  tail -n 150000 "$ALOG" | python3 -c '
+import json, sys, time, collections
+now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot"]
+def bot(ua):
+    u = ua.lower()
+    for b in bots:
+        if b in u: return b
+    return "사람/기타" if "mozilla" in u else "기타봇"
+win = {"1시간": 3600, "24시간": 86400}
+out = {"만든 시각(UTC)": time.strftime("%Y-%m-%d %H:%M", time.gmtime(now))}
+rows = []
+for line in sys.stdin:
+    try: r = json.loads(line)
+    except Exception: continue
+    req = r.get("request", {}); ua = (req.get("headers", {}).get("User-Agent") or [""])[0]
+    rows.append((r.get("ts", 0), bot(ua), r.get("status", 0), r.get("duration", 0), req.get("uri", "")))
+if rows: out["기록 시작(UTC)"] = time.strftime("%Y-%m-%d %H:%M", time.gmtime(rows[0][0]))
+for name, sec in win.items():
+    c = collections.defaultdict(collections.Counter); slow = collections.Counter()
+    for ts, b, st, du, uri in rows:
+        if now - ts <= sec:
+            c[b][str(st)] += 1
+            if du > 10: slow[b] += 1
+    out[name] = {b: {"요청": sum(v.values()), "응답코드": dict(v), "10초넘음": slow[b]} for b, v in sorted(c.items(), key=lambda x: -sum(x[1].values()))}
+yeti = [x for x in rows if x[1] == "yeti"]
+out["네이버 최근 방문"] = [{"UTC": time.strftime("%m-%d %H:%M", time.gmtime(ts)), "코드": st, "초": round(du, 2), "주소": uri[:90]} for ts, b, st, du, uri in yeti[-15:]]
+print(json.dumps(out, ensure_ascii=False, indent=1))
+' > "$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
+  if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
+fi
+if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi
+
 FORCE=${1:-}
 NEW=$(git ls-remote "$REPO" refs/heads/main | cut -c1-40)
 CUR=$(cat "$BASE/current/.deployed_sha" 2>/dev/null || true)
