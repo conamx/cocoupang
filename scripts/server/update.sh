@@ -70,25 +70,39 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
-# 봇 방문 요약은 1시간에 한 번 (사이트의 /api/crawl-stats 로 보임 — 방문 수·응답 코드만, 개인정보 없음)
+# 봇 방문 요약 (20분마다, 사이트의 /api/crawl-stats 로 보임 — 방문 수·응답 코드·주소만, IP 같은 개인정보 없음)
+# 12/4: 접속 기록 파일이 100MB 마다 넘어가서 요약이 1~2시간치만 보였음 → 네이버·구글 방문만 따로 14일치 쌓아 둠
+#       (네이버 '수집 요청'을 넣은 뒤 실제로 홈을 가져갔는지, 무슨 응답을 받았는지 날짜별로 확인하려고)
 if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +18)" ]; }; then
-  tail -n 150000 "$ALOG" | python3 -c '
-import json, sys, time, collections
+  {
+    # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
+    PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)
+    if [ -n "$PREV" ] && [ -n "$(find "$PREV" -mmin -30)" ]; then
+      case "$PREV" in *.gz) zcat "$PREV" | tail -n 100000 || true ;; *) tail -n 100000 "$PREV" || true ;; esac
+    fi
+    tail -n 150000 "$ALOG"
+  } | nice -n 10 python3 -c '
+import json, sys, time, collections, os
+HIST = sys.argv[1]
 now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot"]
 def bot(ua):
     u = ua.lower()
     for b in bots:
         if b in u: return b
     return "사람/기타" if "mozilla" in u else "기타봇"
+def kst(ts, f="%m-%d %H:%M"): return time.strftime(f, time.gmtime(ts + 9 * 3600))
 win = {"1시간": 3600, "24시간": 86400}
-out = {"만든 시각(UTC)": time.strftime("%Y-%m-%d %H:%M", time.gmtime(now))}
-rows = []
+out = {"만든 시각(한국)": kst(now, "%Y-%m-%d %H:%M")}
+rows = []; uas = collections.Counter()
 for line in sys.stdin:
     try: r = json.loads(line)
     except Exception: continue
     req = r.get("request", {}); ua = (req.get("headers", {}).get("User-Agent") or [""])[0]
-    rows.append((r.get("ts", 0), bot(ua), r.get("status", 0), r.get("duration", 0), req.get("uri", "")))
-if rows: out["기록 시작(UTC)"] = time.strftime("%Y-%m-%d %H:%M", time.gmtime(rows[0][0]))
+    b = bot(ua)
+    rows.append((r.get("ts", 0), b, r.get("status", 0), r.get("duration", 0), req.get("uri", "")))
+    if b == "사람/기타" and now - r.get("ts", 0) <= 3600: uas[ua[:120]] += 1
+rows.sort(key=lambda x: x[0])
+if rows: out["기록 시작(한국)"] = kst(rows[0][0])
 for name, sec in win.items():
     c = collections.defaultdict(collections.Counter); slow = collections.Counter()
     for ts, b, st, du, uri in rows:
@@ -96,14 +110,34 @@ for name, sec in win.items():
             c[b][str(st)] += 1
             if du > 10: slow[b] += 1
     out[name] = {b: {"요청": sum(v.values()), "응답코드": dict(v), "10초넘음": slow[b]} for b, v in sorted(c.items(), key=lambda x: -sum(x[1].values()))}
-yeti = [x for x in rows if x[1] == "yeti"]
+# 네이버·구글 방문은 14일치 따로 보관 (같은 방문은 한 번만)
+hist = {}
+try:
+    for line in open(HIST):
+        try: h = json.loads(line); hist[(h[0], h[4])] = h
+        except Exception: pass
+except FileNotFoundError: pass
+for x in rows:
+    if x[1] in ("yeti", "googlebot"): hist[(x[0], x[4])] = list(x)
+keep = sorted((h for h in hist.values() if now - h[0] <= 14 * 86400), key=lambda h: h[0])
+with open(HIST + ".tmp", "w") as f:
+    for h in keep: f.write(json.dumps(h, ensure_ascii=False) + "\n")
+os.replace(HIST + ".tmp", HIST)
+daily = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+for ts, b, st, du, uri in keep: daily[kst(ts, "%m-%d")][b][str(st)] += 1
+out["날짜별 네이버·구글 방문(한국 날짜, 14일)"] = {d: {b: {"요청": sum(v.values()), "응답코드": dict(v)} for b, v in daily[d].items()} for d in sorted(daily, reverse=True)}
+home = [h for h in keep if h[4] in ("/", "/?")]
+out["홈(/) 수집(한국 시각)"] = [{"봇": b, "시각": kst(ts), "코드": st, "초": round(du, 2)} for ts, b, st, du, uri in home[-20:]][::-1]
+out["네이버 최근 방문(한국 시각)"] = [{"시각": kst(ts), "코드": st, "초": round(du, 2), "주소": uri[:90]} for ts, b, st, du, uri in [h for h in keep if h[1] == "yeti"][-20:]][::-1]
+bad = [h for h in keep if h[2] >= 500]
+out["네이버·구글이 받은 5xx(14일)"] = [{"봇": b, "시각": kst(ts), "코드": st, "주소": uri[:90]} for ts, b, st, du, uri in bad[-20:]][::-1]
 nf = collections.Counter(uri.split("?")[0][:100] for ts, b, st, du, uri in rows if st == 404 and now - ts <= 86400)
 out["404 많은 주소(24시간)"] = dict(nf.most_common(15))
-home = [x for x in rows if x[1] in ("yeti", "googlebot") and x[4] in ("/", "/?")]
-out["홈(/) 수집"] = [{"봇": b, "UTC": time.strftime("%m-%d %H:%M", time.gmtime(ts)), "코드": st} for ts, b, st, du, uri in home[-5:]]
-out["네이버 최근 방문"] = [{"UTC": time.strftime("%m-%d %H:%M", time.gmtime(ts)), "코드": st, "초": round(du, 2), "주소": uri[:90]} for ts, b, st, du, uri in yeti[-15:]]
+e5 = collections.Counter(f"{st} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if st >= 500 and now - ts <= 86400)
+out["5xx 난 주소(24시간, 전체)"] = dict(e5.most_common(15))
+out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
 print(json.dumps(out, ensure_ascii=False, indent=1))
-' > "$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
+' "$SDIR/bot-history.jsonl" > "$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
   if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
 fi
 if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi
