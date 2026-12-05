@@ -22,6 +22,7 @@ import { repairSwitches } from './repair-switches';
 import { wowCheck } from './wow-check';
 import { siteCheck } from './site-check';
 import { indexNowAll } from './indexnow-all';
+import { cleanupEnded } from '@/lib/sync/cleanup-ended';
 import { fetchGoldboxRaw, searchProducts } from '@/lib/coupang';
 
 async function revalidate(scope: 'coupang') {
@@ -82,6 +83,19 @@ async function runHourly() {
     console.log('소개글:', JSON.stringify({ saved: d.saved, skipped: d.skipped, calls: d.calls, stopped: d.stopped, errors: d.errors.slice(0, 3) }));
   } catch (e) {
     console.error('소개글 실패:', (e as Error).message);
+  }
+  // 판매종료 정리: 하루 한 번 (14일 넘게 못 찾은 상품 → 같은 상품·품목 페이지로 넘기고 데이터 삭제)
+  try {
+    const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'cleanup_ended'`)) as unknown as { value: string }[];
+    if (r[0]?.value !== kstDate()) {
+      const c = await cleanupEnded(false);
+      console.log('판매종료 정리:', JSON.stringify({ ...c, sample: c.sample.slice(0, 5), errors: c.errors.slice(0, 3) }));
+      await db().execute(sql`
+        INSERT INTO sync_state (key, value, updated_at) VALUES ('cleanup_ended', ${kstDate()}::text, now())
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`);
+    }
+  } catch (e) {
+    console.error('판매종료 정리 실패:', (e as Error).message);
   }
 }
 
@@ -147,6 +161,9 @@ async function main() {
     console.log(JSON.stringify(await siteCheck(), null, 2));
   } else if (job === 'wow') {
     console.log(JSON.stringify(await wowCheck(), null, 2));
+  } else if (job === 'cleanup-dry' || job === 'cleanup') {
+    // 판매종료 정리 (cleanup-dry = 몇 개가 어디로 가는지 확인만)
+    console.log(JSON.stringify(await cleanupEnded(job === 'cleanup-dry'), null, 2));
   } else if (job === 'indexnow-all') {
     console.log(await indexNowAll());
   } else if (job === 'stats') {

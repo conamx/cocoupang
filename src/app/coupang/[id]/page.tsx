@@ -5,7 +5,7 @@ import { RemoteImg } from '@/components/RemoteImg';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { decodedParam, productIdFromParam, productPath, productSlug } from '@/lib/product-url';
-import { getProduct, getRelatedProducts } from '@/lib/data';
+import { getProduct, getRedirect, getRelatedProducts } from '@/lib/data';
 import { findKeyword, keywordPath, keywordSlug } from '@/lib/keyword-url';
 import { won, isoDate, coupangLink } from '@/lib/format';
 import { site } from '@/lib/site';
@@ -96,7 +96,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const id = productIdFromParam(param);
   // 상품·관련상품을 동시에 조회 (순서대로 기다리지 않게)
   const [p, related] = id ? await Promise.all([getProduct(id), getRelatedProducts(id, 10)]) : [undefined, []];
-  if (!p) notFound();
+  if (!p) {
+    // 판매종료로 정리된 상품 → 같은 상품(후보)이나 품목 페이지로 영구 이동 (검색 노출·링크를 버리지 않게)
+    const to = id ? await getRedirect(id) : null;
+    if (to) permanentRedirect(encodeURI(to));
+    notFound();
+  }
   // 예전 주소(/coupang/{ID})나 상품명이 바뀐 주소 → 현재 주소로 영구 이동 (검색엔진도 새 주소로 갱신)
   // Location 헤더에는 한글을 그대로 못 넣으므로 인코딩 (안 하면 500 오류)
   if (decodedParam(param) !== productSlug(p)) permanentRedirect(encodeURI(productPath(p)));

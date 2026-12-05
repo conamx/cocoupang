@@ -4,6 +4,7 @@ import type { Post, Product, ProductOption, Successor } from '@/lib/types';
 import type { ProductSections } from '@/lib/data';
 import { coupangCategories, etcCategory } from '@/lib/site';
 import { expandQuery } from '@/lib/search-synonyms';
+import { productPath } from '@/lib/product-url';
 
 // DATA_SOURCE=db 일 때 사용하는 Postgres 구현.
 // data.ts 가 플래그에 따라 이 모듈 또는 시드를 선택합니다.
@@ -170,6 +171,14 @@ export const dbData = {
     p.searchTerms = (rows[0].terms ?? '').split('|').filter(Boolean);
     Object.assign(p, await productExtras(p));
     return p;
+  },
+  // 정리된(판매종료) 상품의 옛 주소 → 넘길 주소. 상품으로 넘기면 그 상품의 지금 주소(이름이 바뀌었을 수 있음)
+  async getRedirect(id: string): Promise<string | null> {
+    const r = await rows<{ to_id: string | null; to_path: string; name: string | null }>(sql`
+      SELECT r.to_id, r.to_path, p.name FROM product_redirects r LEFT JOIN products p ON p.id = r.to_id
+      WHERE r.from_id = ${id} LIMIT 1`);
+    if (!r[0]) return null;
+    return r[0].to_id && r[0].name ? productPath({ id: r[0].to_id, name: r[0].name }) : r[0].to_path;
   },
   // 품목(검색어) 페이지: 그 검색어로 수집된 상품. 지금 역대 최저가인 것 → 인기순 → 최근 갱신순
   async getKeywordProducts(keyword: string, limit = 40): Promise<Product[]> {

@@ -23,6 +23,7 @@ const isBuild = () => process.env.NEXT_PHASE === 'phase-production-build';
 const EMPTY: { [K in keyof Repo]: Awaited<ReturnType<Repo[K]>> } = {
   getProducts: [],
   getProduct: null,
+  getRedirect: null,
   getKeywordProducts: [],
   getKeywordCounts: {},
   getRelatedProducts: [],
@@ -152,6 +153,12 @@ export const getProduct = cache(async (id: string): Promise<Product | null> => {
   if (useDb()) return (await repo()).getProduct(id);
   return seedProducts.find((p) => p.id === id) ?? null;
 });
+
+/** 정리된(판매종료) 상품의 옛 주소 → 넘길 주소 (없으면 null) */
+export async function getRedirect(id: string): Promise<string | null> {
+  if (useDb()) return (await repo()).getRedirect(id);
+  return null;
+}
 
 // 같은 카테고리에서 가격대가 가까운 순 (상세 페이지 하단 관련상품)
 export async function getRelatedProducts(id: string, limit = 12): Promise<Product[]> {
