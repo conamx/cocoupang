@@ -49,6 +49,29 @@ export async function stats() {
   const ocList = await q<Record<string, unknown>>(sql`
     SELECT left(from_name, 30) AS "전", left(to_name, 30) AS "후", to_char(changed_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI') AS at
     FROM option_changes ORDER BY changed_at DESC LIMIT 10`).catch(() => []);
+  // 12/5: 7일 넘게 갱신 안 된 상품이 왜 그런지 (정리 기준 정하려고) — 판매종료 의심(후보 유무·기간) / 못 찾는 중 / 옵션 달라 / 아직 시도 안 함
+  const staleWhy = await q<Record<string, unknown>>(sql`
+    SELECT CASE
+        WHEN t.id IS NULL OR t.tried_at < p.updated_at THEN '아직 재확인 안 함'
+        WHEN t.misses >= 3 AND EXISTS (SELECT 1 FROM product_successors s WHERE s.product_id = p.id) THEN '판매종료 의심 + 대체 후보 있음'
+        WHEN t.misses >= 3 THEN '판매종료 의심 + 후보 없음'
+        WHEN t.misses > 0 THEN '1~2번 못 찾음'
+        ELSE '찾았지만 옵션 달라'
+      END AS "이유",
+      count(*)::int AS n,
+      count(*) FILTER (WHERE p.updated_at < now() - interval '14 days')::int AS "14일 넘음",
+      count(*) FILTER (WHERE p.updated_at < now() - interval '30 days')::int AS "30일 넘음",
+      count(*) FILTER (WHERE p.description IS NOT NULL)::int AS "소개글 있음"
+    FROM products p LEFT JOIN refresh_tries t ON t.id = p.id
+    WHERE p.updated_at < now() - interval '7 days'
+    GROUP BY 1 ORDER BY 2 DESC`).catch((e) => [{ error: String(e).slice(0, 200) }]);
+  // 대체 후보가 이미 우리 DB 에 있는 상품인지 (있으면 바로 그 페이지로 넘길 수 있음)
+  const [succIn] = await q<Record<string, unknown>>(sql`
+    SELECT count(DISTINCT s.product_id)::int AS "후보 있는 판매종료 의심",
+      count(DISTINCT s.product_id) FILTER (WHERE pr.id IS NOT NULL)::int AS "그중 후보가 이미 DB 에 있음"
+    FROM product_successors s JOIN refresh_tries t ON t.id = s.product_id JOIN products p ON p.id = s.product_id
+    LEFT JOIN products pr ON pr.id = s.candidate_id
+    WHERE t.misses >= 3 AND t.tried_at > p.updated_at`).catch((e) => [{ error: String(e).slice(0, 200) }]);
   const [dbsize] = await q<{ mb: number }>(sql`SELECT round(pg_database_size(current_database()) / 1048576.0, 1)::float AS mb`);
   // 표별 용량 (12/1 추가: 무료 500MB 한도 대비 무엇이 큰지)
   const tables = await q<{ name: string; mb: number }>(sql`
@@ -58,6 +81,7 @@ export async function stats() {
   return { 상품: age, 수집경로별: bySource, '기록된 날 수 분포': days, 가격기록: hist, 'DB 전체 MB': dbsize.mb, '표별 MB': Object.fromEntries(tables.map((t) => [t.name, t.mb])),
     '판매종료 의심(사흘 연속 못 찾음)': ended[0].n, '하루 못 찾음': ended[0].miss1, '이틀 연속 못 찾음': ended[0].miss2,
     '찾았지만 옵션 달라 못 갱신': ended[0].optdiff, '그중 3일 넘음': ended[0].optdiff3,
+    '7일 넘음 이유': staleWhy, '판매종료 대체 후보': succIn,
     '판매자 자동 전환(24시간)': sw.n, '대체 후보 있는 상품': succ.n, '최근 판매자 전환': swList,
     '옵션 갈아타기(24시간/전체)': `${oc.n}/${oc.all}`, '최근 옵션 갈아타기': ocList, '옵션 2번 이상 바뀐 상품': flip.twice, '3번 이상': flip.thrice };
 }
