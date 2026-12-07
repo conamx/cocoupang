@@ -8,9 +8,13 @@ import { submitIndexNow } from '@/lib/sync/indexnow';
 export async function indexNowAll() {
   const site = process.env.NEXT_PUBLIC_SITE_URL;
   if (!site) return 'NEXT_PUBLIC_SITE_URL 없음';
-  const xml = await (await fetch(`${site}/sitemap.xml`, { signal: AbortSignal.timeout(120_000) })).text();
-  const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)]
-    .map((m) => m[1].replace(/&amp;/g, '&'))
+  const get = async (u: string) => (await fetch(u, { signal: AbortSignal.timeout(120_000) })).text();
+  const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  // /sitemap.xml 은 묶음 목록(12/7부터) → 각 묶음의 주소를 모음
+  const xmls = await Promise.all(locs(await get(`${site}/sitemap.xml`)).map(get));
+  const paths = xmls
+    .flatMap(locs)
+    .map((u) => u.replace(/&amp;/g, '&'))
     .filter((u) => u.startsWith(site))
     .map((u) => {
       const p = u.slice(site.length) || '/';

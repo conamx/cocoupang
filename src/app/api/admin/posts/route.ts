@@ -20,7 +20,7 @@ const MAX_PER_REQUEST = 100;
 function refresh() {
   revalidatePath('/blog');
   revalidatePath('/blog/[slug]', 'page');
-  revalidatePath('/sitemap.xml');
+  revalidatePath('/sitemap/0.xml'); // 상품 외 페이지 묶음 (상품 묶음은 1시간마다 새로 만듦)
   revalidatePath('/feed.xml');
 }
 

@@ -248,7 +248,7 @@ function revalidateProduct(p: ProductRow | undefined, lists: boolean) {
     revalidatePath('/coupang');
     revalidatePath('/coupang/category/[cat]', 'page');
     revalidatePath('/coupang/category/[cat]/[page]', 'page');
-    revalidatePath('/sitemap.xml');
+    revalidatePath('/sitemap/0.xml'); // 상품 외 페이지 묶음 (상품 묶음은 1시간마다 새로 만듦)
   }
 }
 

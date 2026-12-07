@@ -194,7 +194,7 @@ for round in 1 2; do
   sleep 5
 done
 N=$(curl -s --max-time 120 http://127.0.0.1:3000/sitemap.xml | grep -c '<loc>' || true)
-echo "미리 채우기 완료 (사이트맵 주소 ${N}개)"
+echo "미리 채우기 완료 (사이트맵 묶음 ${N}개)"
 
 # 예전 릴리스는 최근 2개만 남김
 ls -1dt "$BASE"/releases/*/ | tail -n +3 | xargs -r rm -rf

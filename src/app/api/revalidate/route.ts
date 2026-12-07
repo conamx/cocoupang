@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   for (const k of ['lowest', 'drops', 'goldbox']) {
     revalidatePath(`/coupang/${k}/[[...page]]`, 'page');
   }
-  revalidatePath('/sitemap.xml');
+  revalidatePath('/sitemap/0.xml'); // 상품 외 페이지 묶음 (상품 묶음은 1시간마다 새로 만듦)
   // 빌드 때 빈 틀로 만들어진 페이지들도 함께 (배포 직후 1번 호출)
   revalidatePath('/blog');
   revalidatePath('/blog/[slug]', 'page');
