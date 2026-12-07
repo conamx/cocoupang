@@ -76,6 +76,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         {/* 상품 썸네일 서버에 미리 연결 (첫 이미지가 빨리 뜨게) */}
         <link rel="preconnect" href="https://thumbnail6.coupangcdn.com" />
+        {/* 한글 웹폰트 Pretendard — 화면에 쓰인 글자 조각만 받음 */}
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
+        />
         <link rel="alternate" type="application/rss+xml" title={site.name} href={`${site.url}/feed.xml`} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
       </head>

@@ -100,7 +100,7 @@ export default async function KeywordPage({ params }: { params: Promise<{ kw: st
         </Link>
       </nav>
 
-      <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">{k.keyword} 쿠팡 최저가 · 가격변동</h1>
+      <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{k.keyword} 쿠팡 최저가 · 가격변동</h1>
 
       {products.length > 0 ? (
         <>
@@ -108,15 +108,15 @@ export default async function KeywordPage({ params }: { params: Promise<{ kw: st
           <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-white p-3 ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-gray-800">
               <dt className="text-[11px] text-gray-500">오늘 가장 싼 가격</dt>
-              <dd className="mt-0.5 text-[15px] font-extrabold">{won(s.min)}</dd>
+              <dd className="mt-0.5 text-[15px] font-bold">{won(s.min)}</dd>
             </div>
             <div className="rounded-xl bg-white p-3 ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-gray-800">
               <dt className="text-[11px] text-gray-500">지금 역대 최저가</dt>
-              <dd className="mt-0.5 text-[15px] font-extrabold text-blue-600">{s.lowestNow.length}개</dd>
+              <dd className="mt-0.5 text-[15px] font-bold text-blue-600">{s.lowestNow.length}개</dd>
             </div>
             <div className="rounded-xl bg-white p-3 ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-gray-800">
               <dt className="text-[11px] text-gray-500">비교한 상품</dt>
-              <dd className="mt-0.5 text-[15px] font-extrabold">{products.length}개</dd>
+              <dd className="mt-0.5 text-[15px] font-bold">{products.length}개</dd>
             </div>
           </dl>
           <p className="mt-3 text-[13px] leading-relaxed text-gray-500">

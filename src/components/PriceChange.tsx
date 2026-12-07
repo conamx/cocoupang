@@ -14,7 +14,7 @@ export function PriceChange({
 }) {
   const rate = dayChange({ currentPrice, prevPrice });
   if (rate === null) return null;
-  if (rate === 0) return <span className={`text-gray-400 ${className}`}>전일대비 0%</span>;
+  if (rate === 0) return null; // 변동 없음은 표시 안 함 (카드마다 '0%'가 반복돼 정보 없이 눈만 어지러웠음)
   const up = rate > 0;
   const diff = Math.abs(currentPrice - (prevPrice ?? currentPrice));
   return (

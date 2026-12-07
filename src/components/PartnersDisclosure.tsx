@@ -5,7 +5,7 @@ export const SHOW_TOP_DISCLOSURE = true;
 export const SHOW_POST_DISCLOSURE = false;
 
 const Badge = () => (
-  <span className="shrink-0 rounded bg-amber-500 px-1 py-px text-[10px] font-extrabold text-white">광고</span>
+  <span className="shrink-0 rounded bg-amber-500 px-1 py-px text-[10px] font-bold text-white">광고</span>
 );
 
 /** (A안) 모든 페이지 헤더 바로 아래 한 줄 */

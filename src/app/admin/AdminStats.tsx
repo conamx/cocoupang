@@ -43,7 +43,7 @@ export function AdminStats({ adminKey }: { adminKey: string }) {
           <div key={label} className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
             <p className="text-[11px] text-gray-500">{label}</p>
             <p
-              className={`text-xl font-extrabold tabular-nums ${
+              className={`text-xl font-bold tabular-nums ${
                 label.startsWith('24시간') ? (s.coverage >= 90 ? 'text-blue-600' : 'text-amber-600') : ''
               }`}
             >

@@ -6,7 +6,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/90 backdrop-blur dark:border-gray-800 dark:bg-gray-950/90">
       <div className="mx-auto flex max-w-content items-center gap-3 px-4 py-3 sm:gap-4">
-        <Link href="/" className="flex shrink-0 items-center gap-1.5 text-xl font-extrabold text-gray-900 dark:text-white">
+        <Link href="/" className="flex shrink-0 items-center gap-1.5 text-xl font-bold text-gray-900 dark:text-white">
           <span>
             share<span className="text-blue-600">info</span>
           </span>

@@ -8,6 +8,10 @@
 
 html {
   scroll-behavior: smooth;
+  /* 12/7: 한글 웹폰트 (없으면 컴퓨터마다 기본 글꼴로 보였음). 쓰인 글자 조각만 받는 방식 */
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -47,13 +51,13 @@ html {
    홈에 카드가 120개 넘게 있고 클래스 글자가 HTML·페이지 데이터에 두 번씩 들어가 홈 무게의 1/3을 차지했음 */
 @layer components {
   .pc {
-    @apply flex flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white transition hover:-translate-y-0.5 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900;
+    @apply flex flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-600;
   }
   .pc-media {
     @apply relative block aspect-square w-full overflow-hidden bg-white;
   }
   .pc-img {
-    @apply h-full w-full object-cover transition duration-300 group-hover:scale-[1.03];
+    @apply h-full w-full object-cover;
   }
   .pc-rank {
     @apply absolute bottom-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-gray-900/80 px-1.5 text-[11px] font-bold text-white;
@@ -71,9 +75,9 @@ html {
     @apply line-clamp-2 min-h-[2.5em] text-[13px] leading-snug text-gray-800 hover:text-blue-600 dark:text-gray-200;
   }
   .pc-price {
-    @apply text-[15px] font-extrabold text-gray-900 dark:text-white;
+    @apply text-[15px] font-bold tabular-nums text-gray-900 dark:text-white;
   }
   .pc-cta {
-    @apply mt-2 block rounded-lg bg-blue-600 py-1.5 text-center text-[12px] font-bold text-white transition hover:bg-blue-700;
+    @apply mt-2 block rounded-md bg-blue-600 py-1 text-center text-[11px] font-semibold text-white transition-colors hover:bg-blue-700;
   }
 }

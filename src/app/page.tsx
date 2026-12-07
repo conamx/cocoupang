@@ -88,7 +88,7 @@ export default async function HomePage() {
     <div className="space-y-8">
       <div className="space-y-3">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">쿠팡 가격변동 조회 · 역대가 확인</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">쿠팡 가격변동 조회 · 역대가 확인</h1>
           <p className="mt-1 text-[13px] text-gray-500">
             쿠팡 상품 {total.toLocaleString('ko-KR')}개의 가격을 매일 기록해 지금 가격이 싼지 비싼지 비교해 드려요.
           </p>

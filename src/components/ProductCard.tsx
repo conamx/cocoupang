@@ -29,7 +29,7 @@ export function ProductCard({ product, rank, showRange }: { product: Product; ra
           {atLow && (
             <span className="pc-tag bg-emerald-600">역대최저</span>
           )}
-          {product.source === 'goldbox' && (
+          {!atLow && product.source === 'goldbox' && (
             <span className="pc-tag bg-amber-500">골드박스</span>
           )}
           {!atLow && product.source !== 'goldbox' && isNew(product.updatedAt) && (

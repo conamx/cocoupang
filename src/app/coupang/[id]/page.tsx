@@ -247,7 +247,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-[34px] font-extrabold leading-none tracking-tight tabular-nums">{won(p.currentPrice)}</span>
+            <span className="text-[34px] font-bold leading-none tracking-tight tabular-nums">{won(p.currentPrice)}</span>
             <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${verdictCls}`}>{s.verdict.text}</span>
           </div>
           <p className="mt-1.5 text-xs text-gray-400">
@@ -518,7 +518,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           rel="noopener noreferrer nofollow sponsored"
           className="flex items-center justify-between gap-3 rounded-xl bg-blue-600 px-4 py-2.5 text-white"
         >
-          <span className="text-[15px] font-extrabold tabular-nums">{won(p.currentPrice)}</span>
+          <span className="text-[15px] font-bold tabular-nums">{won(p.currentPrice)}</span>
           <span className="text-sm font-bold">쿠팡에서 가격 확인 ›</span>
         </a>
       </div>
