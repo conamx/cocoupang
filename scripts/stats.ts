@@ -72,6 +72,11 @@ export async function stats() {
     FROM product_successors s JOIN refresh_tries t ON t.id = s.product_id JOIN products p ON p.id = s.product_id
     LEFT JOIN products pr ON pr.id = s.candidate_id
     WHERE t.misses >= 3 AND t.tried_at > p.updated_at`).catch((e) => [{ error: String(e).slice(0, 200) }]);
+  // 12/7: 판매종료 정리 결과 (어디로 넘겼는지 종류별 개수, 확인용 최근 3건)
+  const redir = await q<Record<string, unknown>>(sql`
+    SELECT reason, count(*)::int AS n FROM product_redirects GROUP BY reason ORDER BY 2 DESC`).catch(() => []);
+  const redirRecent = await q<Record<string, unknown>>(sql`
+    SELECT from_id, to_path, reason FROM product_redirects ORDER BY created_at DESC LIMIT 3`).catch(() => []);
   const [dbsize] = await q<{ mb: number }>(sql`SELECT round(pg_database_size(current_database()) / 1048576.0, 1)::float AS mb`);
   // 표별 용량 (12/1 추가: 무료 500MB 한도 대비 무엇이 큰지)
   const tables = await q<{ name: string; mb: number }>(sql`
@@ -81,7 +86,7 @@ export async function stats() {
   return { 상품: age, 수집경로별: bySource, '기록된 날 수 분포': days, 가격기록: hist, 'DB 전체 MB': dbsize.mb, '표별 MB': Object.fromEntries(tables.map((t) => [t.name, t.mb])),
     '판매종료 의심(사흘 연속 못 찾음)': ended[0].n, '하루 못 찾음': ended[0].miss1, '이틀 연속 못 찾음': ended[0].miss2,
     '찾았지만 옵션 달라 못 갱신': ended[0].optdiff, '그중 3일 넘음': ended[0].optdiff3,
-    '7일 넘음 이유': staleWhy, '판매종료 대체 후보': succIn,
+    '7일 넘음 이유': staleWhy, '판매종료 정리(누적)': redir, '정리 최근': redirRecent, '판매종료 대체 후보': succIn,
     '판매자 자동 전환(24시간)': sw.n, '대체 후보 있는 상품': succ.n, '최근 판매자 전환': swList,
     '옵션 갈아타기(24시간/전체)': `${oc.n}/${oc.all}`, '최근 옵션 갈아타기': ocList, '옵션 2번 이상 바뀐 상품': flip.twice, '3번 이상': flip.thrice };
 }
