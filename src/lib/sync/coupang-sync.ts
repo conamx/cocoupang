@@ -725,7 +725,14 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
                 ? RELOCK_DAYS_AGAIN
                 : RELOCK_DAYS
               : RELOCK_DAYS;
-          if (days >= need && p.vendor_item_id && vendorOf(hit.affiliateUrl)) {
+          // 12/7: 고정한 옵션이 사흘 넘게 쿠팡 어디서도(검색·베스트·재확인) 안 보였으면 기다리지 않고 바로 갈아타기
+          // (재확인 한 바퀴가 5~7일이라 '2번 연속'을 기다리면 2주 가까이 가격이 멈춰 있었음 — 묶인 상품 795개)
+          const gone =
+            days < need &&
+            ((await db()
+              .execute(sql`SELECT 1 FROM product_options WHERE product_id = ${p.id} AND vendor_item_id = ${p.vendor_item_id} AND last_seen > now() - interval '3 days'`)
+              .catch(() => [1])) as unknown as unknown[]).length === 0;
+          if ((days >= need || gone) && p.vendor_item_id && vendorOf(hit.affiliateUrl)) {
             await relockOption(p, hit);
             price = [row];
             result.relocked++;
