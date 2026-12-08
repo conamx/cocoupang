@@ -77,6 +77,27 @@ export async function stats() {
     SELECT reason, count(*)::int AS n FROM product_redirects GROUP BY reason ORDER BY 2 DESC`).catch(() => []);
   const redirRecent = await q<Record<string, unknown>>(sql`
     SELECT from_id, to_path, reason FROM product_redirects ORDER BY created_at DESC LIMIT 3`).catch(() => []);
+  // 12/8: DB 정리 계획용 — 같은 가격이 연속으로 반복된 줄(지워도 그래프가 같은 줄), 오래 안 보인 옵션, 지운 뒤 재사용 안 된 공간
+  const [slim] = await q<Record<string, unknown>>(sql`
+    SELECT
+      (SELECT count(*)::int FROM option_price_history) AS "옵션기록 전체",
+      (SELECT count(*)::int FROM (SELECT price, lag(price) OVER (PARTITION BY product_id, vendor_item_id, coalesce(source, '') ORDER BY observed_at) AS b
+         FROM option_price_history) x WHERE b = price) AS "옵션기록 중 직전과 같은 가격",
+      (SELECT count(*)::int FROM (SELECT price, lag(price) OVER (PARTITION BY product_id, vendor_item_id ORDER BY observed_at) AS b
+         FROM option_price_history) x WHERE b = price) AS "옵션기록 중 직전과 같은 가격(출처 무시)",
+      (SELECT count(*)::int FROM price_history) AS "가격기록 전체",
+      (SELECT count(*)::int FROM (SELECT price, lag(price) OVER (PARTITION BY product_id ORDER BY observed_at) AS b
+         FROM price_history) x WHERE b = price) AS "가격기록 중 직전과 같은 가격",
+      (SELECT count(*)::int FROM product_options) AS "옵션 전체",
+      (SELECT count(*)::int FROM product_options WHERE last_seen < now() - interval '30 days') AS "30일 넘게 안 보인 옵션",
+      (SELECT count(*)::int FROM product_options o WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.id = o.product_id)) AS "상품 없는 옵션"`).catch((e) => [{ error: String(e).slice(0, 200) }]);
+  const dead = await q<Record<string, unknown>>(sql`
+    SELECT relname AS "표", n_live_tup::int AS "살아있는 줄", n_dead_tup::int AS "지운 줄", last_autovacuum AS "자동청소"
+    FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 6`).catch(() => []);
+  const idx = await q<Record<string, unknown>>(sql`
+    SELECT relname AS "표", round(pg_relation_size(relid) / 1048576.0, 1)::float AS "데이터MB",
+      round(pg_indexes_size(relid) / 1048576.0, 1)::float AS "색인MB"
+    FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 6`).catch(() => []);
   const [dbsize] = await q<{ mb: number }>(sql`SELECT round(pg_database_size(current_database()) / 1048576.0, 1)::float AS mb`);
   // 표별 용량 (12/1 추가: 무료 500MB 한도 대비 무엇이 큰지)
   const tables = await q<{ name: string; mb: number }>(sql`
@@ -86,7 +107,7 @@ export async function stats() {
   return { 상품: age, 수집경로별: bySource, '기록된 날 수 분포': days, 가격기록: hist, 'DB 전체 MB': dbsize.mb, '표별 MB': Object.fromEntries(tables.map((t) => [t.name, t.mb])),
     '판매종료 의심(사흘 연속 못 찾음)': ended[0].n, '하루 못 찾음': ended[0].miss1, '이틀 연속 못 찾음': ended[0].miss2,
     '찾았지만 옵션 달라 못 갱신': ended[0].optdiff, '그중 3일 넘음': ended[0].optdiff3,
-    '7일 넘음 이유': staleWhy, '판매종료 정리(누적)': redir, '정리 최근': redirRecent, '판매종료 대체 후보': succIn,
+    'DB 줄일 거리': slim, '표 상태': dead, '표 크기 나눔': idx, '7일 넘음 이유': staleWhy, '판매종료 정리(누적)': redir, '정리 최근': redirRecent, '판매종료 대체 후보': succIn,
     '판매자 자동 전환(24시간)': sw.n, '대체 후보 있는 상품': succ.n, '최근 판매자 전환': swList,
     '옵션 갈아타기(24시간/전체)': `${oc.n}/${oc.all}`, '최근 옵션 갈아타기': ocList, '옵션 2번 이상 바뀐 상품': flip.twice, '3번 이상': flip.thrice };
 }
