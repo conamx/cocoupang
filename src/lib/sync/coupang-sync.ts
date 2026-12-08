@@ -183,14 +183,14 @@ export async function recordOptions(items: (CoupangItem & { from?: string })[]) 
       chunk.map((r) => sql`(${r.pid}::text, ${r.vid}::text, ${r.name}::text, ${r.price}::int, ${r.from}::text, ${r.url}::text)`),
       sql`, `,
     );
-    // 가격 기록: 같은 옵션·같은 API 의 오늘(한국 날짜) 같은 가격 기록이 없을 때만
+    // 가격 기록: 같은 옵션·같은 API 의 마지막 기록과 가격이 다를 때만 (12/8: 하루 한 줄씩 같은 가격이 쌓여 67%가 반복이었음)
     await db().execute(sql`
       INSERT INTO option_price_history (product_id, vendor_item_id, price, source)
       SELECT v.pid, v.vid, v.price, v.src FROM (VALUES ${values}) AS v(pid, vid, name, price, src, url)
-      WHERE NOT EXISTS (
-        SELECT 1 FROM option_price_history h
-        WHERE h.product_id = v.pid AND h.vendor_item_id = v.vid AND h.price = v.price AND coalesce(h.source, '') = v.src
-          AND (h.observed_at AT TIME ZONE 'Asia/Seoul')::date = (now() AT TIME ZONE 'Asia/Seoul')::date)`);
+      WHERE v.price IS DISTINCT FROM (
+        SELECT h.price FROM option_price_history h
+        WHERE h.product_id = v.pid AND h.vendor_item_id = v.vid AND coalesce(h.source, '') = v.src
+        ORDER BY h.observed_at DESC LIMIT 1)`);
     await db().execute(sql`
       INSERT INTO product_options (product_id, vendor_item_id, name, price, url)
       SELECT DISTINCT ON (pid, vid) pid, vid, name, price, nullif(url, '') FROM (VALUES ${values}) AS v(pid, vid, name, price, src, url)

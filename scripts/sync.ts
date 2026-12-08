@@ -23,6 +23,7 @@ import { wowCheck } from './wow-check';
 import { siteCheck } from './site-check';
 import { indexNowAll } from './indexnow-all';
 import { cleanupEnded } from '@/lib/sync/cleanup-ended';
+import { deleteOrphanOptions, slimDb } from './slim-db';
 import { fetchGoldboxRaw, searchProducts } from '@/lib/coupang';
 
 async function revalidate(scope: 'coupang') {
@@ -89,6 +90,7 @@ async function runHourly() {
     const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'cleanup_ended'`)) as unknown as { value: string }[];
     if (r[0]?.value !== kstDate()) {
       const c = await cleanupEnded(false);
+      await deleteOrphanOptions(); // 저장 안 된 상품의 옵션 기록 (검색 결과에만 나온 상품)
       console.log('판매종료 정리:', JSON.stringify({ ...c, sample: c.sample.slice(0, 5), errors: c.errors.slice(0, 3) }));
       await db().execute(sql`
         INSERT INTO sync_state (key, value, updated_at) VALUES ('cleanup_ended', ${kstDate()}::text, now())
@@ -161,6 +163,9 @@ async function main() {
     console.log(JSON.stringify(await siteCheck(), null, 2));
   } else if (job === 'wow') {
     console.log(JSON.stringify(await wowCheck(), null, 2));
+  } else if (job === 'slim-db-dry' || job === 'slim-db') {
+    // DB 정리 (slim-db-dry = 지울 줄 수만)
+    console.log(JSON.stringify(await slimDb(job === 'slim-db-dry'), null, 2));
   } else if (job === 'cleanup-dry' || job === 'cleanup') {
     // 판매종료 정리 (cleanup-dry = 몇 개가 어디로 가는지 확인만)
     console.log(JSON.stringify(await cleanupEnded(job === 'cleanup-dry'), null, 2));
