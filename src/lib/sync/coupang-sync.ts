@@ -535,6 +535,9 @@ async function ensureTries() {
   await db().execute(sql`CREATE TABLE IF NOT EXISTS refresh_tries (id text PRIMARY KEY, tried_at timestamptz NOT NULL)`);
   await db().execute(sql`ALTER TABLE refresh_tries ADD COLUMN IF NOT EXISTS misses int NOT NULL DEFAULT 0`);
   await db().execute(sql`ALTER TABLE refresh_tries ADD COLUMN IF NOT EXISTS optdiff int NOT NULL DEFAULT 0`);
+  // 12/9: 색인이 없어 상품 페이지·재확인마다 표 전체를 훑었음 (표가 아직 없으면 건너뜀)
+  await db().execute(sql`CREATE INDEX IF NOT EXISTS option_changes_product_idx ON option_changes (product_id, changed_at)`).catch(() => {});
+  await db().execute(sql`CREATE INDEX IF NOT EXISTS price_history_archive_idx ON price_history_archive (product_id, vendor_item_id)`).catch(() => {});
 }
 
 /**
