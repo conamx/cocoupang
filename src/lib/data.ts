@@ -53,7 +53,13 @@ async function repo(): Promise<Repo> {
     get(t, k) {
       const f = (t as Record<PropertyKey, unknown>)[k];
       if (typeof f !== 'function') return f;
-      return (...args: unknown[]) => withDbTimeout((f as (...a: unknown[]) => Promise<unknown>).apply(t, args), String(k));
+      const call = (args: unknown[], ms?: number) => withDbTimeout((f as (...a: unknown[]) => Promise<unknown>).apply(t, args), String(k), ms);
+      // 12/9: 하루 10건쯤 500 — 풀러가 끊은 연결(CONNECTION_DESTROYED)·20초 무응답. 바로 다음 요청은 정상이라
+      // 끊김·시간초과일 때만 새 연결로 한 번 더 (첫 시도는 10초까지만 기다림)
+      return (...args: unknown[]) =>
+        call(args, 10_000).catch((e: { message?: string; cause?: unknown }) =>
+          /DB timeout|CONNECTION_/.test(`${e?.message} ${e?.cause}`) ? call(args) : Promise.reject(e),
+        );
     },
   }) as Repo;
   return guarded;
