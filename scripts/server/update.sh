@@ -213,6 +213,9 @@ MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048
 # 12/9: 빌드 중(10~15분) 사이트 요청이 10초 넘게 걸리는 일이 늘어서 → 빌드는 CPU·디스크 양보 (사이트 먼저)
 [ "$PREBUILT" = 1 ] || NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 $(command -v ionice >/dev/null && echo ionice -c3) npm run build
+# 12/9: 빌드 때 DB 없이 만든 견본(상품 6개짜리 홈·목록·블로그·피드)을 지움 → 새 버전의 첫 요청도 실제 데이터로 바로 만듦
+# (견본이 있으면 배포 직후 첫 방문자·검색봇이 '쿠팡 상품 6개' 홈을 받았음. 재시작 때는 .next/server/route-cache 의 실제 페이지가 남아 문제없음)
+(cd .next/server/app && rm -f index.html index.rsc index.meta coupang.html coupang.rsc coupang.meta coupang/category.* blog.* blog/*.html blog/*.rsc blog/*.meta feed.xml.*)
 echo "$NEW" > .deployed_sha
 echo "$PREBUILT" > .prebuilt
 chown -R shareinfo:shareinfo "$DIR"
