@@ -88,7 +88,7 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   } | nice -n 10 python3 -c '
 import json, sys, time, collections, os
 HIST = sys.argv[1]
-now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot"]
+now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot", "site-audit", "baiduspider", "reflectionbot", "oai-searchbot", "chatgpt-user", "yandexbot", "perplexity"]
 def bot(ua):
     u = ua.lower()
     for b in bots:
