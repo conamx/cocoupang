@@ -191,7 +191,7 @@ nice -n 19 npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048
 # 12/9: 빌드 중(10~15분) 사이트 요청이 10초 넘게 걸리는 일이 늘어서 → 빌드는 CPU·디스크 양보 (사이트 먼저)
-NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 ionice -c3 npm run build
+NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 $(command -v ionice >/dev/null && echo ionice -c3) npm run build
 echo "$NEW" > .deployed_sha
 chown -R shareinfo:shareinfo "$DIR"
 
