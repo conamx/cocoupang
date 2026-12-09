@@ -186,11 +186,12 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in ''|\#*) continue ;; esac
   export "${line%%=*}=${line#*=}"
 done < "$ENVF"
-npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 도구(타입스크립트·테일윈드)는 devDependencies — NODE_ENV=production 이어도 꼭 설치
+nice -n 19 npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 도구(타입스크립트·테일윈드)는 devDependencies — NODE_ENV=production 이어도 꼭 설치
 # 메모리에 맞춰 빌드 힙 크기 (1GB 서버는 스왑을 써서 천천히)
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048
-NODE_OPTIONS=--max-old-space-size=$HEAP npm run build
+# 12/9: 빌드 중(10~15분) 사이트 요청이 10초 넘게 걸리는 일이 늘어서 → 빌드는 CPU·디스크 양보 (사이트 먼저)
+NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 ionice -c3 npm run build
 echo "$NEW" > .deployed_sha
 chown -R shareinfo:shareinfo "$DIR"
 
