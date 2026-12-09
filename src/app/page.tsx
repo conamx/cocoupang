@@ -16,8 +16,8 @@ export const revalidate = 3600;
 const HOME_TITLE = '쿠팡 가격변동 조회 · 역대가 확인 사이트';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const total = Object.values(await getCategoryCounts()).reduce((s, n) => s + n, 0);
-  const description = `쿠팡 상품 ${total.toLocaleString('ko-KR')}개의 가격 변동 그래프와 역대가(역대 최저가)를 매일 기록하는 쿠팡 가격 비교 사이트. 지금 가격이 싼지 비싼지 바로 확인하세요.`;
+  // 12/9: 매일 바뀌던 상품 개수를 빼고 고정 문구로 (네이버 권장 80자 이내 — 76자). 개수는 본문에만
+  const description = '쿠팡 가격변동 조회·가격 비교 사이트. 쿠팡 상품의 가격 변동 그래프와 역대가(역대 최저가)를 매일 기록해 지금 가격이 싼지 알려드려요.';
   return {
     title: { absolute: `${HOME_TITLE} | ${site.name}` },
     description,
