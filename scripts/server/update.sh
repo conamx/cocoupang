@@ -208,6 +208,7 @@ HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048
 # 12/9: 빌드 중(10~15분) 사이트 요청이 10초 넘게 걸리는 일이 늘어서 → 빌드는 CPU·디스크 양보 (사이트 먼저)
 [ "$PREBUILT" = 1 ] || NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 $(command -v ionice >/dev/null && echo ionice -c3) npm run build
 echo "$NEW" > .deployed_sha
+echo "$PREBUILT" > .prebuilt
 chown -R shareinfo:shareinfo "$DIR"
 
 ln -sfn "$DIR" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
