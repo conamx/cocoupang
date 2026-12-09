@@ -74,6 +74,10 @@ fi
 # 12/4: 접속 기록 파일이 100MB 마다 넘어가서 요약이 1~2시간치만 보였음 → 네이버·구글 방문만 따로 7일치 쌓아 둠
 #       (네이버 '수집 요청'을 넣은 뒤 실제로 홈을 가져갔는지, 무슨 응답을 받았는지 날짜별로 확인하려고)
 if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +18)" ]; }; then
+  # 12/9: 하루 10건쯤 나는 500 의 원인을 보려고 사이트 오류 로그 마지막 줄들 (DB 주소는 가림)
+  journalctl -u shareinfo --since "-24h" --no-pager -o short-iso 2>/dev/null \
+    | grep -iE "error|timeout|econn|fail|unhandled" | tail -n 30 \
+    | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g; s/^(\S+) \S+ \S+: /\1 /' | cut -c1-300 > "$SDIR/app-errors.txt" || true
   {
     # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
     PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)
@@ -136,8 +140,21 @@ out["404 많은 주소(24시간)"] = dict(nf.most_common(15))
 e5 = collections.Counter(f"{st} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if st >= 500 and now - ts <= 86400)
 out["5xx 난 주소(24시간, 전체)"] = dict(e5.most_common(15))
 out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
+# 12/9: 구글봇이 12/7 1625 → 12/8 151 로 줄어 원인 확인용 (무엇을 가져갔는지·응답 속도·오류)
+def kind(u):
+    return "사이트맵" if u.startswith("/sitemap") or u == "/robots.txt" else "카테고리" if u.startswith("/coupang/category") else "상품" if u.startswith("/coupang/") else "기타"
+kd = collections.defaultdict(lambda: collections.defaultdict(collections.Counter)); dur = collections.defaultdict(list)
+for ts, b, st, du, uri in keep:
+    kd[kst(ts, "%m-%d")][b][kind(uri)] += 1; dur[(kst(ts, "%m-%d"), b)].append(du)
+out["날짜별 수집 종류·평균초(7일)"] = {d: {b: dict(v, 평균초=round(sum(dur[(d, b)]) / len(dur[(d, b)]), 2)) for b, v in kd[d].items()} for d in sorted(kd, reverse=True)}
+g = [h for h in keep if h[1] == "googlebot"]
+out["구글 최근 방문(한국 시각)"] = [{"시각": kst(ts), "코드": st, "초": round(du, 2), "주소": uri[:90]} for ts, b, st, du, uri in g[-15:]][::-1]
+out["구글 사이트맵 수집(7일)"] = [{"시각": kst(ts), "코드": st, "주소": uri[:60]} for ts, b, st, du, uri in g if kind(uri) == "사이트맵"][-20:][::-1]
+out["구글 404(7일)"] = dict(collections.Counter(uri[:90] for ts, b, st, du, uri in g if st == 404).most_common(15))
+try: out["사이트 오류 로그(24시간, 마지막 30줄)"] = open(sys.argv[2]).read().splitlines()
+except Exception: pass
 print(json.dumps(out, ensure_ascii=False, indent=1))
-' "$SDIR/bot-history.jsonl" > "$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
+' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
   if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
 fi
 if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi

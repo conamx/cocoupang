@@ -98,6 +98,25 @@ export async function stats() {
     SELECT relname AS "표", round(pg_relation_size(relid) / 1048576.0, 1)::float AS "데이터MB",
       round(pg_indexes_size(relid) / 1048576.0, 1)::float AS "색인MB"
     FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 6`).catch(() => []);
+  // 12/9: 옵션 갈아타기가 회차당 40% — 같은 두 옵션 사이를 왔다 갔다 하는지, '사흘 안 보임' 규칙 탓인지, 그래프가 비는지
+  const [flipCheck] = await q<Record<string, unknown>>(sql`
+    SELECT
+      (SELECT count(DISTINCT a.product_id)::int FROM option_changes a JOIN option_changes b
+         ON b.product_id = a.product_id AND b.changed_at > a.changed_at AND b.to_vendor = a.from_vendor) AS "되돌아간 적 있는 상품(A→B→A)",
+      (SELECT count(DISTINCT a.product_id)::int FROM option_changes a JOIN option_changes b
+         ON b.product_id = a.product_id AND b.changed_at > a.changed_at AND b.to_vendor = a.from_vendor
+         WHERE b.changed_at > now() - interval '7 days') AS "그중 최근 7일에 되돌아감",
+      (SELECT count(*)::int FROM option_changes WHERE changed_at > now() - interval '24 hours') AS "24시간 갈아타기",
+      (SELECT count(*)::int FROM option_changes c WHERE c.changed_at > now() - interval '24 hours' AND NOT EXISTS (
+         SELECT 1 FROM product_options o WHERE o.product_id = c.product_id AND o.vendor_item_id = c.from_vendor
+           AND o.last_seen > c.changed_at - interval '3 days')) AS "그중 사흘 안 보여서(추정)",
+      (SELECT count(*)::int FROM option_changes c WHERE c.changed_at > now() - interval '24 hours'
+         AND (SELECT count(*) FROM price_history h WHERE h.product_id = c.product_id) <= 1) AS "그중 그래프 점 1개 이하",
+      (SELECT count(*)::int FROM option_changes c WHERE c.changed_at > now() - interval '24 hours' AND EXISTS (
+         SELECT 1 FROM option_changes e WHERE e.product_id = c.product_id AND e.changed_at < c.changed_at)) AS "그중 전에도 바꾼 적 있음"`).catch((e) => [{ error: String(e).slice(0, 200) }]);
+  const flipDaily = await q<Record<string, unknown>>(sql`
+    SELECT to_char(changed_at AT TIME ZONE 'Asia/Seoul', 'MM-DD') AS d, count(*)::int AS n
+    FROM option_changes WHERE changed_at > now() - interval '10 days' GROUP BY 1 ORDER BY 1`).catch(() => []);
   const [dbsize] = await q<{ mb: number }>(sql`SELECT round(pg_database_size(current_database()) / 1048576.0, 1)::float AS mb`);
   // 표별 용량 (12/1 추가: 무료 500MB 한도 대비 무엇이 큰지)
   const tables = await q<{ name: string; mb: number }>(sql`
@@ -109,5 +128,6 @@ export async function stats() {
     '찾았지만 옵션 달라 못 갱신': ended[0].optdiff, '그중 3일 넘음': ended[0].optdiff3,
     'DB 줄일 거리': slim, '표 상태': dead, '표 크기 나눔': idx, '7일 넘음 이유': staleWhy, '판매종료 정리(누적)': redir, '정리 최근': redirRecent, '판매종료 대체 후보': succIn,
     '판매자 자동 전환(24시간)': sw.n, '대체 후보 있는 상품': succ.n, '최근 판매자 전환': swList,
-    '옵션 갈아타기(24시간/전체)': `${oc.n}/${oc.all}`, '최근 옵션 갈아타기': ocList, '옵션 2번 이상 바뀐 상품': flip.twice, '3번 이상': flip.thrice };
+    '옵션 갈아타기(24시간/전체)': `${oc.n}/${oc.all}`, '최근 옵션 갈아타기': ocList, '옵션 2번 이상 바뀐 상품': flip.twice, '3번 이상': flip.thrice,
+    '옵션 왔다 갔다 확인': flipCheck, '옵션 갈아타기 날짜별(한국)': flipDaily };
 }
