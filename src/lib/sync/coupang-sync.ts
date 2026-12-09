@@ -717,17 +717,17 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
           await db().execute(sql`UPDATE refresh_tries SET optdiff = ${days} WHERE id = ${p.id}`);
           // 왔다 갔다 방지: 최근 30일 안에 이미 옵션을 바꾼 상품은 7일 연속일 때만 다시 바꿈
           // (11/19 기준 두 번 이상 바뀐 상품이 309개 — 쿠팡 대표 옵션이 번갈아 나오는 상품은 그래프 기준이 자꾸 바뀌었음)
-          const need =
-            days >= RELOCK_DAYS
-              ? ((await db()
-                  .execute(sql`SELECT count(*)::int AS n FROM option_changes WHERE product_id = ${p.id} AND changed_at > now() - interval '30 days'`)
-                  .catch(() => [{ n: 0 }])) as unknown as { n: number }[])[0]?.n > 0
-                ? RELOCK_DAYS_AGAIN
-                : RELOCK_DAYS
-              : RELOCK_DAYS;
+          const recent =
+            ((await db()
+              .execute(sql`SELECT count(*)::int AS n FROM option_changes WHERE product_id = ${p.id} AND changed_at > now() - interval '30 days'`)
+              .catch(() => [{ n: 1 }])) as unknown as { n: number }[])[0]?.n > 0;
+          const need = recent ? RELOCK_DAYS_AGAIN : RELOCK_DAYS;
           // 12/7: 고정한 옵션이 사흘 넘게 쿠팡 어디서도(검색·베스트·재확인) 안 보였으면 기다리지 않고 바로 갈아타기
           // (재확인 한 바퀴가 5~7일이라 '2번 연속'을 기다리면 2주 가까이 가격이 멈춰 있었음 — 묶인 상품 795개)
+          // 12/9: 단, 최근 30일 안에 바꾼 적 없는 상품만. 검색은 대표 옵션 하나만 보여줘서 고정 옵션은 늘 '안 보임' →
+          //       A→B→A 되돌림이 막히지 않아 하루 1,095건까지 늘었고 그때마다 그래프가 비었음 (24시간 935건 중 920건이 이 규칙)
           const gone =
+            !recent &&
             days < need &&
             ((await db()
               .execute(sql`SELECT 1 FROM product_options WHERE product_id = ${p.id} AND vendor_item_id = ${p.vendor_item_id} AND last_seen > now() - interval '3 days'`)
