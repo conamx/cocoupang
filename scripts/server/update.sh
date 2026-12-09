@@ -179,7 +179,22 @@ if [ -n "$CUR" ] && [ "$FORCE" != "--force" ] && git -C "$DIR" cat-file -e "$CUR
   exit 0
 fi
 
-echo "빌드: $NEW"
+# 12/9: 빌드는 GitHub(CI)가 하고 서버는 결과물(.next, 약 1MB)만 받음 — 1GB 서버에서 10~15분 빌드하는 동안 사이트가 느려졌음
+# CI 가 끝나기 전(보통 3~5분)이면 다음 차례에 다시. 25분이 지나도 없으면(CI 실패 등) 예전처럼 서버에서 빌드
+ART="https://github.com/conamx/cocoupang/releases/download/build/next-$NEW.tgz"
+PREBUILT=0
+if curl -fsSL --retry 2 -o "$DIR/next.tgz" "$ART" && tar xzf "$DIR/next.tgz" -C "$DIR" && [ -f "$DIR/.next/BUILD_ID" ]; then
+  PREBUILT=1
+  rm -f "$DIR/next.tgz"
+elif [ "$FORCE" != "--force" ] && { [ ! -f "$SDIR/wait-$NEW" ] || [ -z "$(find "$SDIR/wait-$NEW" -mmin +25)" ]; }; then
+  [ -f "$SDIR/wait-$NEW" ] || touch "$SDIR/wait-$NEW"
+  rm -rf "$DIR"
+  echo "GitHub 빌드 기다리는 중 ($NEW)"
+  exit 0
+fi
+
+echo "배포: $NEW (GitHub 빌드 사용=$PREBUILT)"
+rm -f "$SDIR"/wait-*
 cd "$DIR"
 # 환경변수 읽기 (값에 & ? 같은 특수문자가 있어도 안전하게 — 셸로 실행하지 않고 한 줄씩)
 while IFS= read -r line || [ -n "$line" ]; do
@@ -191,7 +206,7 @@ nice -n 19 npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048
 # 12/9: 빌드 중(10~15분) 사이트 요청이 10초 넘게 걸리는 일이 늘어서 → 빌드는 CPU·디스크 양보 (사이트 먼저)
-NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 $(command -v ionice >/dev/null && echo ionice -c3) npm run build
+[ "$PREBUILT" = 1 ] || NODE_OPTIONS=--max-old-space-size=$HEAP nice -n 19 $(command -v ionice >/dev/null && echo ionice -c3) npm run build
 echo "$NEW" > .deployed_sha
 chown -R shareinfo:shareinfo "$DIR"
 
