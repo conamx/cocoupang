@@ -3,7 +3,8 @@ import Script from 'next/script';
 // GA4 / GTM: 환경변수가 있을 때만 로드.
 //   NEXT_PUBLIC_GA_ID=G-XXXX  또는  NEXT_PUBLIC_GTM_ID=GTM-XXXX
 export function Analytics() {
-  const ga = process.env.NEXT_PUBLIC_GA_ID;
+  // 12/9: 오라클 이전 때 환경변수가 빠져 태그가 안 나갔음 → 네이버 애널리틱스처럼 기본값 (측정 ID 는 공개값)
+  const ga = process.env.NEXT_PUBLIC_GA_ID || 'G-B71LXPF76Y';
   const gtm = process.env.NEXT_PUBLIC_GTM_ID;
 
   return (
