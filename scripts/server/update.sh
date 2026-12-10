@@ -97,7 +97,7 @@ def bot(ua):
 def kst(ts, f="%m-%d %H:%M"): return time.strftime(f, time.gmtime(ts + 9 * 3600))
 win = {"1시간": 3600, "24시간": 86400}
 out = {"만든 시각(한국)": kst(now, "%Y-%m-%d %H:%M")}
-rows = []; uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter()
+rows = []; uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter(); refs = collections.Counter(); aip = collections.Counter()
 for line in sys.stdin:
     try: r = json.loads(line)
     except Exception: continue
@@ -109,7 +109,16 @@ for line in sys.stdin:
     u = req.get("uri", "")
     if b == "사람/기타" and now - r.get("ts", 0) <= 86400:
         if u.startswith("/_next/") or "_rsc=" in u or u.startswith("/api/") or "." in u.split("?")[0].rsplit("/", 1)[-1]: pv["조각·미리불러오기"] += 1
-        else: pv["페이지"] += 1; ips.add(req.get("client_ip") or req.get("remote_ip")); pua[ua[:160]] += 1
+        else:
+            pv["페이지"] += 1; ips.add(req.get("client_ip") or req.get("remote_ip")); pua[ua[:160]] += 1
+            # 12/10: 어디서 왔는지 (리퍼러 도메인 또는 utm_source — ChatGPT 는 utm_source=chatgpt.com 을 붙임)
+            rf = (req.get("headers", {}).get("Referer") or [""])[0]
+            q = u.split("?", 1)[1] if "?" in u else ""
+            src = next((x.split("=", 1)[1] for x in q.split("&") if x.startswith("utm_source=")), "")
+            key = (src or (rf.split("/")[2] if rf.count("/") >= 2 else "")).replace("www.", "").lower()
+            if key and "shareinfo" not in key:
+                refs[key] += 1
+                if any(a in key for a in ("chatgpt", "openai", "perplexity", "gemini", "claude", "copilot", "bing.com/chat", "wrtn", "liner")): aip[key + " " + u.split("?")[0][:80]] += 1
 rows.sort(key=lambda x: x[0])
 if rows: out["기록 시작(한국)"] = kst(rows[0][0])
 for name, sec in win.items():
@@ -146,6 +155,8 @@ e5 = collections.Counter(f"{st} {uri.split(chr(63))[0][:90]}" for ts, b, st, du,
 out["5xx 난 주소(24시간, 전체)"] = dict(e5.most_common(15))
 out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
 out["사람/기타 실제 페이지 열람(24시간)"] = {"페이지": pv["페이지"], "조각·미리불러오기": pv["조각·미리불러오기"], "서로 다른 접속 수": len(ips), "페이지 많이 연 브라우저": dict(pua.most_common(6))}
+out["들어온 곳(24시간, 페이지)"] = dict(refs.most_common(15))
+out["AI 에서 들어온 페이지(24시간)"] = dict(aip.most_common(15))
 # 12/9: 구글봇이 12/7 1625 → 12/8 151 로 줄어 원인 확인용 (무엇을 가져갔는지·응답 속도·오류)
 def kind(u):
     return "사이트맵" if u.startswith("/sitemap") or u == "/robots.txt" else "카테고리" if u.startswith("/coupang/category") else "상품" if u.startswith("/coupang/") else "기타"
