@@ -157,6 +157,8 @@ out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
 out["사람/기타 실제 페이지 열람(24시간)"] = {"페이지": pv["페이지"], "조각·미리불러오기": pv["조각·미리불러오기"], "서로 다른 접속 수": len(ips), "페이지 많이 연 브라우저": dict(pua.most_common(6))}
 out["들어온 곳(24시간, 페이지)"] = dict(refs.most_common(15))
 out["AI 에서 들어온 페이지(24시간)"] = dict(aip.most_common(15))
+# 12/10: 사용자가 AI 에 물어볼 때 AI 가 그 자리에서 읽어 간 페이지 (질문 내용은 안 오지만 무엇을 물었는지 짐작 가능)
+out["AI 가 대답하려고 읽은 페이지(24시간)"] = dict(collections.Counter(f"{b} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if b in ("chatgpt-user", "perplexity") and now - ts <= 86400).most_common(20))
 # 12/9: 구글봇이 12/7 1625 → 12/8 151 로 줄어 원인 확인용 (무엇을 가져갔는지·응답 속도·오류)
 def kind(u):
     return "사이트맵" if u.startswith("/sitemap") or u == "/robots.txt" else "카테고리" if u.startswith("/coupang/category") else "상품" if u.startswith("/coupang/") else "기타"
