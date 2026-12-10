@@ -241,7 +241,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 const COOLDOWN_HOURS = 24;
 // 쿠팡이 제한으로 거절한 응답 (coupang.ts 가 'coupang 429 …' 형태로 에러를 던짐)
-const isLimitError = (e: unknown) => /^coupang (429|403)\b/.test((e as Error)?.message ?? '');
+// 12/10: HTTP 200 에 rCode 로 제한을 알리는 경우도 잡음 (이전엔 'coupang rCode …' 는 그냥 오류로 넘어가 계속 호출했음)
+const isLimitError = (e: unknown) =>
+  /^coupang (429|403)\b|^coupang rCode .*(limit|too many|exceed|초과|제한)/i.test((e as Error)?.message ?? '');
 async function cooldownUntil(): Promise<Date | null> {
   await db().execute(sql`CREATE TABLE IF NOT EXISTS sync_state (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now())`);
   const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'coupang_cooldown_until'`)) as unknown as { value: string }[];
