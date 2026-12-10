@@ -191,7 +191,7 @@ git -C "$DIR" checkout -q "$NEW"
 
 # 사이트 코드가 안 바뀌었으면 빌드 생략 (표시만 갱신)
 if [ -n "$CUR" ] && [ "$FORCE" != "--force" ] && git -C "$DIR" cat-file -e "$CUR" 2>/dev/null &&
-  git -C "$DIR" diff --quiet "$CUR" "$NEW" -- . ':(exclude)scripts' ':(exclude).github' ':(exclude)src/lib/sync/keywords.ts' ':(exclude)src/lib/sync/coupang-sync.ts' ':(exclude)*.md'; then
+  git -C "$DIR" diff --quiet "$CUR" "$NEW" -- . ':(exclude)scripts' ':(exclude).github' ':(exclude)src/lib/sync/coupang-sync.ts' ':(exclude)*.md'; then
   echo "$NEW" > "$BASE/current/.deployed_sha"
   rm -rf "$DIR"
   echo "사이트 코드 변경 없음 → 빌드 생략 ($NEW)"
