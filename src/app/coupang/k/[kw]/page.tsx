@@ -26,8 +26,12 @@ export function generateStaticParams() {
 const atLowest = (p: Product) => p.highestPrice > p.lowestPrice && p.currentPrice <= p.lowestPrice;
 
 function summarize(products: Product[]) {
-  const prices = products.map((p) => p.currentPrice);
-  const cheapest = products.reduce<Product | undefined>((a, p) => (!a || p.currentPrice < a.currentPrice ? p : a), undefined);
+  // 중앙값의 30% 미만은 액세서리·소모품으로 보고 '가장 싼 가격'에서 뺌 (라이젠 CPU 페이지에 3,200원 쿨러 패드가 최저가로 뜨던 문제)
+  const sorted = products.map((p) => p.currentPrice).sort((a, b) => a - b);
+  const floor = (sorted[Math.floor(sorted.length / 2)] ?? 0) * 0.3;
+  const main = products.filter((p) => p.currentPrice >= floor);
+  const prices = main.map((p) => p.currentPrice);
+  const cheapest = main.reduce<Product | undefined>((a, p) => (!a || p.currentPrice < a.currentPrice ? p : a), undefined);
   const lowestNow = products.filter(atLowest);
   const updated = products.reduce((a, p) => (p.updatedAt > a ? p.updatedAt : a), '');
   return { min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0, cheapest, lowestNow, updated };
@@ -124,6 +128,48 @@ export default async function KeywordPage({ params }: { params: Promise<{ kw: st
             {s.lowestNow.length > 0 ? ` 그중 ${s.lowestNow.length}개는 지금이 기록상 가장 싼 가격(역대가)이에요.` : ' 지금 역대 최저가인 상품은 없어요.'}{' '}
             {md(s.updated)} 기준 쿠팡 표시가이며 쿠폰·카드 할인은 빠져 있어요.
           </p>
+          {/* AI(챗GPT·퍼플렉시티)가 그대로 인용하기 좋은 한 줄 답 + 표 — 12/11 챗GPT 유입이 네이버보다 많아서 */}
+          {s.cheapest && (
+            <p className="mt-2 text-[13px] leading-relaxed text-gray-700 dark:text-gray-300">
+              {md(s.updated)} 기준 쿠팡 {k.keyword} 최저가는{' '}
+              <Link href={productPath(s.cheapest)} className="font-semibold hover:text-blue-600">
+                {s.cheapest.name}
+              </Link>{' '}
+              {won(s.cheapest.currentPrice)}이에요
+              {s.cheapest.highestPrice > s.cheapest.lowestPrice
+                ? ` (기록상 역대 최저 ${won(s.cheapest.lowestPrice)}, 최고 ${won(s.cheapest.highestPrice)}).`
+                : '.'}
+            </p>
+          )}
+          <details className="mt-3 rounded-xl bg-white text-[13px] ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-gray-800">
+            <summary className="cursor-pointer px-3 py-2 font-semibold">{k.keyword} 가격 비교표 (인기 {Math.min(10, products.length)}개)</summary>
+            <div className="overflow-x-auto px-3 pb-3">
+              <table className="w-full text-left">
+                <thead className="text-[11px] text-gray-500">
+                  <tr>
+                    <th className="py-1 font-normal">상품</th>
+                    <th className="py-1 text-right font-normal">지금</th>
+                    <th className="py-1 text-right font-normal">역대 최저</th>
+                    <th className="py-1 text-right font-normal">역대 최고</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.slice(0, 10).map((p) => (
+                    <tr key={p.id} className="border-t border-gray-100 dark:border-gray-800">
+                      <td className="max-w-[14rem] truncate py-1 pr-2">
+                        <Link href={productPath(p)} className="hover:text-blue-600">
+                          {p.name}
+                        </Link>
+                      </td>
+                      <td className="py-1 text-right whitespace-nowrap">{won(p.currentPrice)}</td>
+                      <td className="py-1 text-right whitespace-nowrap">{won(p.lowestPrice)}</td>
+                      <td className="py-1 text-right whitespace-nowrap">{won(p.highestPrice)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
 
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {products.map((p) => (
