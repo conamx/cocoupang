@@ -8,7 +8,7 @@ import { productPath } from '@/lib/product-url';
 /** 등록·갱신 3일 이내면 NEW */
 const isNew = (iso: string) => Date.now() - new Date(iso).getTime() < 3 * 86_400_000;
 
-export function ProductCard({ product, rank, showRange }: { product: Product; rank?: number; showRange?: boolean }) {
+export function ProductCard({ product, showRange }: { product: Product; showRange?: boolean }) {
   const atLow = product.currentPrice <= product.lowestPrice && product.highestPrice > product.lowestPrice;
   const href = productPath(product);
   return (
@@ -20,11 +20,6 @@ export function ProductCard({ product, rank, showRange }: { product: Product; ra
           alt={product.name}
           className="pc-img"
         />
-        {rank && (
-          <span className="pc-rank">
-            {rank}
-          </span>
-        )}
         <div className="pc-tags">
           {atLow && (
             <span className="pc-tag bg-emerald-600">역대최저</span>

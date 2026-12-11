@@ -59,8 +59,8 @@ export async function CategoryListing({ id, page }: { id: string; page: number }
         <p className="py-16 text-center text-sm text-gray-400">이 카테고리에 추적 중인 상품이 아직 없습니다.</p>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {products.map((p, i) => (
-            <ProductCard key={p.id} product={p} rank={(page - 1) * PER_PAGE + i + 1} />
+          {products.map((p) => (
+            <ProductCard key={p.id} product={p} />
           ))}
         </div>
       )}

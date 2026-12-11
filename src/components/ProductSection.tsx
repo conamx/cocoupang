@@ -7,7 +7,6 @@ export function ProductSection({
   sub,
   href,
   products,
-  ranked,
   mobileMax,
   as: Heading = 'h2',
 }: {
@@ -15,7 +14,6 @@ export function ProductSection({
   sub?: string;
   href?: string;
   products: Product[];
-  ranked?: boolean;
   mobileMax?: number; // 모바일(2칸)에서 보여 줄 최대 개수 — 줄이 홀수로 끝나지 않게
   as?: 'h1' | 'h2';
 }) {
@@ -37,10 +35,10 @@ export function ProductSection({
         {products.map((p, i) =>
           mobileMax !== undefined && i >= mobileMax ? (
             <div key={p.id} className="hidden sm:contents">
-              <ProductCard product={p} rank={ranked ? i + 1 : undefined} />
+              <ProductCard product={p} />
             </div>
           ) : (
-            <ProductCard key={p.id} product={p} rank={ranked ? i + 1 : undefined} />
+            <ProductCard key={p.id} product={p} />
           ),
         )}
       </div>
