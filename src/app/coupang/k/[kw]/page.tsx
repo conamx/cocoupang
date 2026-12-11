@@ -25,11 +25,18 @@ export function generateStaticParams() {
 
 const atLowest = (p: Product) => p.highestPrice > p.lowestPrice && p.currentPrice <= p.lowestPrice;
 
-function summarize(products: Product[]) {
-  // 중앙값의 30% 미만은 액세서리·소모품으로 보고 '가장 싼 가격'에서 뺌 (라이젠 CPU 페이지에 3,200원 쿨러 패드가 최저가로 뜨던 문제)
-  const sorted = products.map((p) => p.currentPrice).sort((a, b) => a - b);
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+// 검색어 단어가 상품명에 몇 개 들어 있나 (라이젠 CPU 페이지에 인텔 i7, SSD 2TB 페이지에 512GB 가 최저가로 뜨던 문제)
+const matchScore = (name: string, words: string[]) => words.filter((w) => norm(name).includes(w)).length;
+
+function summarize(products: Product[], keyword = '') {
+  // 1) 검색어 단어가 가장 많이 들어간 상품만 2) 그중 중앙값의 30% 미만은 액세서리·소모품으로 보고 '가장 싼 가격'에서 뺌
+  const words = keyword.split(/\s+/).map(norm).filter(Boolean);
+  const best = Math.max(0, ...products.map((p) => matchScore(p.name, words)));
+  const named = best > 0 ? products.filter((p) => matchScore(p.name, words) === best) : products;
+  const sorted = named.map((p) => p.currentPrice).sort((a, b) => a - b);
   const floor = (sorted[Math.floor(sorted.length / 2)] ?? 0) * 0.3;
-  const main = products.filter((p) => p.currentPrice >= floor);
+  const main = named.filter((p) => p.currentPrice >= floor);
   const prices = main.map((p) => p.currentPrice);
   const cheapest = main.reduce<Product | undefined>((a, p) => (!a || p.currentPrice < a.currentPrice ? p : a), undefined);
   const lowestNow = products.filter(atLowest);
@@ -41,7 +48,7 @@ export async function generateMetadata({ params }: { params: Promise<{ kw: strin
   const k = findKeyword((await params).kw);
   if (!k) return {};
   const products = await getKeywordProducts(k.keyword);
-  const s = summarize(products);
+  const s = summarize(products, k.keyword);
   const title = `${k.keyword} 최저가 · 쿠팡 가격변동 비교`;
   const description = products.length
     ? `쿠팡 ${k.keyword} 인기 상품 ${products.length}개의 오늘 가격과 역대가를 비교했어요. ${won(s.min)}부터${s.lowestNow.length ? ` · 지금 역대 최저가 ${s.lowestNow.length}개` : ''} · ${md(s.updated)} 기준.`
@@ -60,7 +67,7 @@ export default async function KeywordPage({ params }: { params: Promise<{ kw: st
   const k = findKeyword((await params).kw);
   if (!k) notFound();
   const [products, counts] = await Promise.all([getKeywordProducts(k.keyword), getKeywordCounts()]);
-  const s = summarize(products);
+  const s = summarize(products, k.keyword);
   const url = `${site.url}${keywordPath(k.keyword)}`;
   // 같은 카테고리의 다른 품목 (상품이 충분히 모인 것만)
   const related = keywordsInCategory(k.categoryId)
