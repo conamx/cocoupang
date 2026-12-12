@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { productSummary } from '@/lib/product-summary';
-import { md, priceStats } from '@/lib/price-stats';
+import { md, priceStats, weekdayInsight } from '@/lib/price-stats';
 import { RemoteImg } from '@/components/RemoteImg';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -108,6 +108,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const affiliate = coupangLink(p);
   const summary = productSummary(p);
   const s = priceStats(p);
+  const wd = weekdayInsight(p);
   const url = `${site.url}${productPath(p)}`;
   const hasRange = s.count >= 2 && s.high.price > s.low.price;
   // 그래프를 오늘(마지막 확인)까지 이어 그리기 위한 지금 가격
@@ -418,6 +419,11 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <div className="hidden sm:block">
               <PriceChart history={p.history} avg={hasRange ? s.avg : undefined} current={cur} />
             </div>
+            {wd && (
+              <p className="mt-2 text-[13px] text-gray-600 dark:text-gray-400">
+                기록한 {wd.days}일 동안 <b>{wd.low}요일</b> 평균 가격이 가장 낮았어요 (전체 평균보다 {wd.pct}% 낮음). 기록 기간이 짧아 참고용이에요.
+              </p>
+            )}
             <details className="mt-3 border-t border-gray-100 pt-3 text-sm dark:border-gray-800">
               <summary className="cursor-pointer text-[13px] font-semibold text-gray-500">날짜별 가격</summary>
               <table className="mt-2 w-full">

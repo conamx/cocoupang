@@ -75,3 +75,38 @@ export function priceStats(p: Product): PriceStats {
     verdict,
   };
 }
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/**
+ * 요일별 평균가 (가격 기록을 날짜별로 펼쳐서 한국 요일로 묶음).
+ * 기록이 4주 미만이거나 가격이 3번 미만 바뀌었거나 가장 싼 요일이 평균보다 1% 미만 낮으면이면 없음 (우연을 패턴처럼 보이지 않게).
+ */
+export function weekdayInsight(p: Product): { low: string; pct: number; days: number } | undefined {
+  const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+  if (hist.length < 2) return undefined;
+  let changes = 0;
+  for (let i = 1; i < hist.length; i++) if (hist[i].price !== hist[i - 1].price) changes++;
+  const kstDay = (iso: string) => Math.floor((new Date(iso).getTime() + 9 * 3600_000) / DAY);
+  const first = kstDay(hist[0].observedAt);
+  const last = Math.max(kstDay(p.updatedAt), kstDay(hist[hist.length - 1].observedAt));
+  if (changes < 3 || last - first + 1 < 28) return undefined;
+  // 그날 마지막 기록 가격 → 기록 없는 날은 전날 가격 유지
+  const dayPrice = new Map<number, number>();
+  for (const h of hist) dayPrice.set(kstDay(h.observedAt), h.price);
+  const sum = Array(7).fill(0);
+  const n = Array(7).fill(0);
+  let price = hist[0].price;
+  for (let d = first; d <= last; d++) {
+    price = dayPrice.get(d) ?? price;
+    const wd = (d + 4) % 7; // 1970-01-01 = 목요일
+    sum[wd] += price;
+    n[wd]++;
+  }
+  const avg = sum.map((s, i) => s / n[i]);
+  const lo = avg.indexOf(Math.min(...avg));
+  // 가장 비싼 요일은 동률이 많아서 비교 기준은 전체 평균
+  const pct = Math.round((1 - (avg[lo] * 7) / avg.reduce((a, b) => a + b, 0)) * 1000) / 10;
+  if (pct < 1) return undefined;
+  return { low: WEEKDAYS[lo], pct, days: last - first + 1 };
+}
