@@ -596,7 +596,7 @@ async function alsoUpdate(items: CoupangItem[], skip: string): Promise<number> {
 // 12/1: 3 → 2, 7 → 4. 재확인 호출의 절반 가까이가 '찾았지만 옵션 달라 못 갱신'으로 헛돌아서 (매시간 약 40건, 묶인 상품 919개)
 // (횟수는 '연속으로 다른 옵션이 나온 재확인 횟수' — 재확인은 20시간 넘게 지난 상품만 하므로 실제로는 2~4일 이상 간격)
 const RELOCK_DAYS = 2;
-const RELOCK_DAYS_AGAIN = 4; // 최근 30일 안에 이미 갈아탄 상품은 더 오래 지켜본 뒤에만
+const RELOCK_DAYS_AGAIN = 3; // 최근 30일 안에 이미 갈아탄 상품은 더 오래 지켜본 뒤에만 (12/12 4→3: 4일 하니 "찾았지만 옵션 달라"가 230→527→615 로 늘어 갱신이 밀림)
 async function relockOption(
   p: { id: string; name: string; source: string; vendor_item_id: string | null },
   hit: CoupangItem,
