@@ -78,6 +78,8 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   journalctl -u shareinfo --since "-24h" --no-pager -o short-iso 2>/dev/null \
     | grep -iE "error|timeout|econn|fail|unhandled" | tail -n 30 \
     | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g; s/^(\S+) \S+ \S+: /\1 /' | cut -c1-300 > "$SDIR/app-errors.txt" || true
+  # 12/13: DB 를 이 서버로 옮길지 정하려고 메모리·디스크 여유 (crawl-stats 의 "서버 자원")
+  { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6; } > "$SDIR/server-res.txt" 2>&1 || true
   {
     # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
     PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)
@@ -172,8 +174,10 @@ out["구글 사이트맵 수집(7일)"] = [{"시각": kst(ts), "코드": st, "�
 out["구글 404(7일)"] = dict(collections.Counter(uri[:90] for ts, b, st, du, uri in g if st == 404).most_common(15))
 try: out["사이트 오류 로그(24시간, 마지막 30줄)"] = open(sys.argv[2]).read().splitlines()
 except Exception: pass
+try: out["서버 자원"] = open(sys.argv[3]).read().splitlines()
+except Exception: pass
 print(json.dumps(out, ensure_ascii=False, indent=1))
-' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
+' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" "$SDIR/server-res.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
   if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
 fi
 if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi
