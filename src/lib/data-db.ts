@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, ilike, lte, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { db, schema } from '@/db/client';
 import type { Post, Product, ProductOption, Successor } from '@/lib/types';
 import type { ProductSections } from '@/lib/data';
@@ -9,7 +9,7 @@ import { productPath } from '@/lib/product-url';
 // DATA_SOURCE=db 일 때 사용하는 Postgres 구현.
 // data.ts 가 플래그에 따라 이 모듈 또는 시드를 선택합니다.
 
-type ProductRow = typeof schema.products.$inferSelect;
+type ProductRow = Omit<typeof schema.products.$inferSelect, 'description'> & { description?: string | null };
 
 function toProduct(r: ProductRow, hist: (typeof schema.priceHistory.$inferSelect)[] = []): Product {
   return {
@@ -35,6 +35,8 @@ function toProduct(r: ProductRow, hist: (typeof schema.priceHistory.$inferSelect
 }
 
 const P = schema.products;
+// 목록용 컬럼: 소개글은 상세 페이지에서만 씀 (12/13 Supabase 전송량 5GB 초과 — 목록마다 소개글까지 보내던 것 줄임)
+const { description: _description, ...LIST } = getTableColumns(P);
 const byRank = [sql`${P.rank} ASC NULLS LAST`, desc(P.updatedAt)];
 
 /**
@@ -143,7 +145,7 @@ async function productExtras(p: Product): Promise<Pick<Product, 'ended' | 'succe
 export const dbData = {
   async getProducts(categoryId?: string, limit?: number, offset = 0): Promise<Product[]> {
     const q = db()
-      .select()
+      .select(LIST)
       .from(P)
       .where(live(categoryId ? eq(P.categoryId, categoryId) : undefined))
       .orderBy(...byRank, P.id);
@@ -184,7 +186,7 @@ export const dbData = {
   async getKeywordProducts(keyword: string, limit = 40): Promise<Product[]> {
     const tag = `|${keyword}|`;
     const rows = await db()
-      .select()
+      .select(LIST)
       .from(P)
       .where(live(sql`position(${tag}::text in '|' || coalesce(search_terms, '') || '|') > 0`))
       .orderBy(
@@ -208,7 +210,7 @@ export const dbData = {
   async getRelatedProducts(id: string, limit = 12): Promise<Product[]> {
     const cur = sql`(SELECT category_id, current_price FROM products WHERE id = ${id})`;
     const rows = await db()
-      .select()
+      .select(LIST)
       .from(P)
       .where(and(sql`${P.categoryId} = (SELECT category_id FROM ${cur} c)`, ne(P.id, id), LIVE))
       .orderBy(sql`abs(${P.currentPrice} - (SELECT current_price FROM ${cur} c))`, ...byRank)
@@ -219,7 +221,7 @@ export const dbData = {
   async getSpecialProducts(kind: SpecialKind, limit: number, offset = 0): Promise<{ products: Product[]; total: number }> {
     const f = specialFilter(kind);
     const [rows, cnt] = await Promise.all([
-      db().select().from(P).where(live(f.where)).orderBy(...f.order, P.id).limit(limit).offset(offset),
+      db().select(LIST).from(P).where(live(f.where)).orderBy(...f.order, P.id).limit(limit).offset(offset),
       db().select({ n: sql<number>`count(*)::int` }).from(P).where(live(f.where)),
     ]);
     return { products: rows.map((r) => toProduct(r)), total: Number(cnt[0]?.n ?? 0) };
@@ -230,12 +232,12 @@ export const dbData = {
     const lo = specialFilter('lowest');
     const dr = specialFilter('drops');
     const [goldbox, lowest, drops, ranked] = await Promise.all([
-      d.select().from(P).where(live(gb.where)).orderBy(...gb.order).limit(perSection),
-      d.select().from(P).where(live(lo.where)).orderBy(...lo.order).limit(perSection),
-      d.select().from(P).where(live(dr.where)).orderBy(...dr.order).limit(perSection),
+      d.select(LIST).from(P).where(live(gb.where)).orderBy(...gb.order).limit(perSection),
+      d.select(LIST).from(P).where(live(lo.where)).orderBy(...lo.order).limit(perSection),
+      d.select(LIST).from(P).where(live(dr.where)).orderBy(...dr.order).limit(perSection),
       // 카테고리별 상위 N개를 한 번에 (서브쿼리라 추가 왕복 없음)
       d
-        .select()
+        .select(LIST)
         .from(P)
         .where(
           sql`${P.id} IN (

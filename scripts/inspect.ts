@@ -1,12 +1,9 @@
-/** 점검용 (읽기만): DB 전송량(egress)을 많이 쓰는 조회 — pg_stat_statements 의 반환 줄 수 기준 */
+/** 점검용: 특정 상품들의 추적 옵션·링크·기록 (읽기만) */
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 export async function inspect() {
-  const top = (await db().execute(sql`
-    SELECT s.calls::int AS calls, s.rows::bigint AS rows, round(s.rows::numeric / nullif(s.calls, 0))::int AS rows_per_call,
-      round(s.total_exec_time / 1000)::int AS sec, r.rolname AS role, left(regexp_replace(s.query, '\s+', ' ', 'g'), 260) AS q
-    FROM pg_stat_statements s LEFT JOIN pg_roles r ON r.oid = s.userid
-    ORDER BY s.rows DESC LIMIT 25`)) as unknown as Record<string, unknown>[];
-  const since = (await db().execute(sql`SELECT stats_reset FROM pg_stat_statements_info`).catch(() => [])) as unknown as Record<string, unknown>[];
-  return { since, top };
+  return db().execute(sql`
+    SELECT p.id, left(p.name, 30) AS name, left(p.description, 60) AS description, p.source, p.vendor_item_id, left(p.affiliate_url, 160) AS url, p.updated_at,
+      (SELECT string_agg(h.price::text || '@' || to_char(h.observed_at AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI'), ' ' ORDER BY h.observed_at) FROM price_history h WHERE h.product_id = p.id) AS prices
+    FROM products p WHERE p.description IS NOT NULL ORDER BY random() LIMIT 3`);
 }

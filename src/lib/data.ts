@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import type { DiscountBrand, Post, Product } from '@/lib/types';
 import { seedProducts } from '@/lib/seed/products';
 import { seedPosts } from '@/lib/seed/posts';
@@ -149,8 +150,10 @@ export const getKeywordProducts = cache(async (keyword: string, limit = 40): Pro
 });
 
 /** 검색어별 수집 상품 수 */
+// 1시간 동안 요청 사이에 공유 (전체 상품을 훑는 무거운 조회 — 품목 페이지마다 돌아 전송량·DB 시간을 많이 씀)
+const keywordCountsCached = unstable_cache(async () => (await repo()).getKeywordCounts(), ['keyword-counts'], { revalidate: 3600 });
 export const getKeywordCounts = cache(async (): Promise<Record<string, number>> => {
-  if (useDb()) return (await repo()).getKeywordCounts();
+  if (useDb()) return keywordCountsCached();
   return {};
 });
 
