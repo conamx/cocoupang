@@ -1,0 +1,41 @@
+# DB 매일 백업 (12/14 — DB 를 오라클 서버로 옮긴 뒤 서버 디스크가 유일한 사본이 되지 않게)
+# 서버 DB 를 덤프해서 암호화 후 Actions 아티팩트로 7일 보관. 저장소가 공개라 암호화 필수 (열쇠는 CRON_SECRET 에서 계산).
+# 복원: 아티팩트 받기 → openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in x.dump.enc -out x.dump → pg_restore
+#       (KEY = printf shareinfo-backup | openssl dgst -sha256 -hmac "$CRON_SECRET" | awk '{print $NF}')
+name: Backup (DB 매일 백업)
+
+on:
+  schedule:
+    - cron: '23 18 * * *' # 매일 03:23 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: pg_dump 설치 (서버 Postgres 19 와 같은 버전)
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-19 >/dev/null
+      - name: 덤프 + 암호화
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          PW=$(printf shareinfo-db | openssl dgst -sha256 -hmac "$CRON_SECRET" | awk '{print $NF}')
+          KEY=$(printf shareinfo-backup | openssl dgst -sha256 -hmac "$CRON_SECRET" | awk '{print $NF}')
+          echo "::add-mask::$PW"; echo "::add-mask::$KEY"
+          F=shareinfo-$(TZ=Asia/Seoul date +%Y%m%d).dump
+          /usr/lib/postgresql/19/bin/pg_dump "postgres://shareinfo:$PW@129.225.178.126:5432/shareinfo?sslmode=require" -Fc --no-owner --no-privileges -f "$F"
+          /usr/lib/postgresql/19/bin/pg_restore -l "$F" | grep -c 'TABLE DATA' # 덤프가 정상인지 (표 개수)
+          KEY=$KEY openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:KEY -in "$F" -out "$F.enc"
+          rm "$F"; ls -la "$F.enc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: '*.dump.enc'
+          retention-days: 7
+          compression-level: 0
