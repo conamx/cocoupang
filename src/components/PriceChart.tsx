@@ -78,6 +78,8 @@ export function PriceChart({
   // 가장 쌌던 가격 (가격이 한 번이라도 바뀐 상품만) — 그 가격으로 내려온 날 빨간 점, 툴팁에 '최저'
   const lowest = mn.price !== mx.price ? mn.price : null;
   const lows = pts.filter((p, i) => i < pts.length - 1 && p.price === lowest && pts[i - 1]?.price !== lowest);
+  // 최고가로 올라간 날도 같은 방식으로 (회색 점)
+  const highs = pts.filter((p, i) => i < pts.length - 1 && lowest !== null && p.price === mx.price && pts[i - 1]?.price !== mx.price);
 
   const svg = (
     <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
@@ -89,10 +91,17 @@ export function PriceChart({
       </defs>
       <path d={`${d}V${h - padB}H${pts[0].x.toFixed(1)}Z`} fill={`url(#${id})`} />
       {!mini && avg !== undefined && avg > lo && avg < hi && (
-        <line x1={padL} x2={w - padR} y1={Y(avg)} y2={Y(avg)} className="stroke-gray-300 dark:stroke-gray-600" strokeDasharray="3 4" strokeWidth={1} />
+        <>
+          <line x1={padL} x2={w - padR} y1={Y(avg)} y2={Y(avg)} className="stroke-gray-300 dark:stroke-gray-600" strokeDasharray="3 4" strokeWidth={1} />
+          <text x={padL + 2} y={Y(avg) - 4} fontSize={10} className="fill-gray-400">
+            평균
+          </text>
+        </>
       )}
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
       {/* 점은 최저가로 내려온 날만 (모든 기록에 점을 찍으면 기록 없는 구간이 '안 잰 날'처럼 보였음) */}
+      {!mini &&
+        highs.map((p, i) => <circle key={`h${i}`} cx={p.x} cy={p.y} r={4.5} className="fill-gray-500 stroke-white dark:fill-gray-300 dark:stroke-gray-950" strokeWidth={1.5} />)}
       {!mini &&
         lows.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />)}
       <circle cx={end.x} cy={end.y} r={mini ? 3.5 : 4.5} className="fill-blue-600 dark:fill-blue-400" />
@@ -102,7 +111,7 @@ export function PriceChart({
           { p: mn, label: '최저', dy: 18 },
           { p: mx, label: '최고', dy: -10 },
         ].map(({ p, label, dy }) => (
-          <text key={label} x={labelX(p.x)} y={p.y + dy} textAnchor="middle" fontSize={12} fontWeight={700} className={label === '최저' ? 'fill-red-500' : 'fill-gray-500'}>
+          <text key={label} x={labelX(p.x)} y={p.y + dy} textAnchor="middle" fontSize={12} fontWeight={700} className={label === '최저' ? 'fill-red-500' : 'fill-gray-600 dark:fill-gray-300'}>
             {label} {p.price.toLocaleString('ko-KR')}
           </text>
         ))}

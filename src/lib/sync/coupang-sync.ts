@@ -271,7 +271,7 @@ function demand(): Promise<Demand> {
  * 검색 한 번에 그 말로 나오는 상품 수십 개 가격이 함께 갱신되므로 매일 한 번씩 돌림.
  * 수집 검색어 목록에 없는 말(라탄 바구니 등)도 이렇게 상품이 들어와 사이트 검색에 걸림.
  */
-async function hotTerms(max = Number(process.env.HOT_TERMS_PER_RUN ?? 5)): Promise<string[]> {
+async function hotTerms(max: number): Promise<string[]> {
   if (max <= 0) return [];
   const { terms } = await demand();
   if (!terms.length) return [];
@@ -452,10 +452,15 @@ export async function syncCoupangSearch(
   if (cd) return { ...result, skipped: `호출 제한 휴식 중 (${cd.toISOString()} 까지)` };
   // 사람들이 찾는 말은 매일 (이번 시간 순환에 이미 있는 말은 빼고). 목록에 있는 말은 그 카테고리,
   // 없는 말은 카테고리를 모르므로 쿠팡이 알려 주는 카테고리로 (못 맞추면 기타)
+  // 호출 수는 늘리지 않음: 찾는 말을 넣은 만큼 이번 시간 순환 검색어를 뒤에서 뺌 (전체 갱신률 유지)
   const inRun = new Set(ks.map((k) => normTerm(k.keyword)));
   const siteKw = new Set<string>();
-  for (const t of await hotTerms().catch(() => [] as string[])) {
-    if (inRun.has(normTerm(t))) continue;
+  const hotNow = (await hotTerms(Math.min(Number(process.env.HOT_TERMS_PER_RUN ?? 5), perRun)).catch(() => [] as string[])).filter(
+    (t) => !inRun.has(normTerm(t)),
+  );
+  ks.splice(Math.max(0, ks.length - hotNow.length));
+  result.keywords = ks.map((k) => k.keyword);
+  for (const t of hotNow) {
     const known = searchKeywords.find((k) => normTerm(k.keyword) === normTerm(t));
     ks.push(known ?? { keyword: t, categoryId: etcCategory.id });
     if (!known) siteKw.add(t);

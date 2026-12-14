@@ -1,4 +1,5 @@
 import type { Product } from '@/lib/types';
+import { won } from '@/lib/format';
 
 /**
  * 상품 페이지 가격 요약 (가격 기록 기반, 계산만).
@@ -109,4 +110,64 @@ export function weekdayInsight(p: Product): { low: string; pct: number; days: nu
   const pct = Math.round((1 - (avg[lo] * 7) / avg.reduce((a, b) => a + b, 0)) * 1000) / 10;
   if (pct < 3) return undefined; // 3% 미만 차이는 우연과 구분이 안 됨
   return { low: WEEKDAYS[lo], pct, days: last - first + 1 };
+}
+
+export type Tone = 'down' | 'up' | 'flat';
+/**
+ * 가격 판단 (기록한 가격만으로): 살 만한지 한 줄 판정 + 평균 대비·최근 추세·가격 범위 안 위치.
+ * 가격이 한 번도 안 바뀐 상품은 없음 (판단할 거리가 없음).
+ */
+export function priceInsight(p: Product, s: PriceStats): { tags: { text: string; tone: Tone }[]; lines: { text: string; tone: Tone }[] } | undefined {
+  const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+  if (hist.length < 2 || s.high.price === s.low.price || !s.avg) return undefined;
+  const cur = p.currentPrice;
+  const pct = (a: number, b: number) => Math.round(((a - b) / b) * 1000) / 10;
+  const tags: { text: string; tone: Tone }[] = [];
+  const lines: { text: string; tone: Tone }[] = [];
+
+  // 평균 대비
+  const vsAvg = pct(cur, s.avg);
+  lines.push(
+    Math.abs(vsAvg) < 1
+      ? { text: `지금 가격은 기록한 평균 ${won(s.avg)}과 비슷해요.`, tone: 'flat' }
+      : { text: `지금 가격은 기록한 평균 ${won(s.avg)}보다 ${Math.abs(vsAvg)}% ${vsAvg < 0 ? '낮아요' : '높아요'}.`, tone: vsAvg < 0 ? 'down' : 'up' },
+  );
+
+  // 최근 추세: 2주 전 가격과 비교 (기록이 2주가 안 되면 첫 기록과)
+  const ago = Date.now() - 14 * DAY;
+  const longEnough = Date.parse(hist[0].observedAt) <= ago;
+  let base = hist[0].price;
+  if (longEnough) for (const h of hist) if (Date.parse(h.observedAt) <= ago) base = h.price;
+  const since = longEnough ? '2주 전' : `첫 기록(${md(hist[0].observedAt)})`;
+  const sinceShort = longEnough ? '2주 전' : `${md(hist[0].observedAt)} 첫 기록`;
+  const tr = pct(cur, base);
+  if (tr <= -3) {
+    tags.push({ text: '최근 하락 추세', tone: 'down' });
+    lines.push({ text: `${since}보다 ${Math.abs(tr)}% 내렸어요 (${won(base)} → ${won(cur)}).`, tone: 'down' });
+  } else if (tr >= 3) {
+    tags.push({ text: '최근 상승 추세', tone: 'up' });
+    lines.push({ text: `${since}보다 ${tr}% 올랐어요 (${won(base)} → ${won(cur)}).`, tone: 'up' });
+  } else lines.push({ text: `${sinceShort}과 거의 같은 가격이에요.`, tone: 'flat' });
+
+  // 기록한 가격 범위 안 위치
+  const range = `${s.low.price.toLocaleString('ko-KR')}~${won(s.high.price)}`;
+  if (s.pos <= 33) {
+    tags.push({ text: '저가 구간', tone: 'down' });
+    lines.push({ text: `기록한 가격(${range}) 중 낮은 쪽이에요.`, tone: 'down' });
+  } else if (s.pos >= 67) {
+    tags.push({ text: '고가 구간', tone: 'up' });
+    lines.push({ text: `기록한 가격(${range}) 중 높은 쪽이에요.`, tone: 'up' });
+  } else lines.push({ text: `기록한 가격(${range}) 중 중간쯤이에요.`, tone: 'flat' });
+
+  // 한 줄 판정 — 최저가가 아니어도 평균보다 싸거나 낮은 쪽이면 '살 만한 가격'
+  tags.unshift(
+    cur <= s.low.price
+      ? { text: '지금 최저가', tone: 'down' }
+      : s.pos <= 35 || vsAvg <= -3
+        ? { text: '살 만한 가격', tone: 'down' }
+        : s.pos >= 70 && vsAvg >= 3
+          ? { text: '기다려 볼 만해요', tone: 'up' }
+          : { text: '보통 가격', tone: 'flat' },
+  );
+  return { tags, lines };
 }
