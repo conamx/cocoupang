@@ -66,10 +66,10 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
  * 같은 단계 안에서는 인기순(이미 정렬된 순서) 유지.
  */
 function rankSearch(q: string, terms: string[], found: { row: ProductRow; terms: string | null }[]): Product[] {
-  const n = q.trim().toLowerCase();
+  const n = q.toLowerCase().replace(/\s+/g, '');
   const syns = terms.slice(1).map((t) => t.toLowerCase());
   const isStrong = (f: (typeof found)[number]) =>
-    (f.terms ?? '').toLowerCase().split('|').includes(n) || syns.some((t) => f.row.name.toLowerCase().includes(t));
+    (f.terms ?? '').toLowerCase().replace(/\s+/g, '').split('|').includes(n) || syns.some((t) => f.row.name.toLowerCase().includes(t));
   const strongCats = new Set(found.filter(isStrong).map((f) => f.row.categoryId));
   const score = (f: (typeof found)[number]) => (isStrong(f) ? 0 : strongCats.has(f.row.categoryId) ? 1 : 2);
   return found
@@ -291,24 +291,20 @@ export const dbData = {
   async search(q: string) {
     const like = `%${q}%`;
     const terms = expandQuery(q); // 검색어 + 동의어 (계란 → 달걀·대란·특란…)
+    // 띄어쓰기를 무시하고 단어마다 찾음: '신발정리대' = '신발 정리대', '욕실 선반' = '선반 욕실용'
+    const words = [...new Set(q.toLowerCase().replace(/[%_\\]/g, '').split(/\s+/).filter(Boolean))].slice(0, 5);
+    const has = (w: string) =>
+      sql`(replace(lower(${P.name}), ' ', '') LIKE ${`%${w}%`} OR replace(lower(coalesce(search_terms, '')), ' ', '') LIKE ${`%${w}%`})`;
+    const syn = terms.slice(1).map((t) => ilike(P.name, `%${t}%`));
     const [found, posts] = await Promise.all([
-      // 이름(동의어 포함) 또는 수집 검색어 꼬리표로 찾기.
-      // search_terms 는 수집 스크립트가 만드는 컬럼이라 schema 에는 두지 않고 직접 읽음.
-      db()
-        .select({ row: P, terms: sql<string | null>`search_terms` })
-        .from(P)
-        .where(and(or(...terms.map((t) => ilike(P.name, `%${t}%`)), sql`search_terms ILIKE ${like}`), LIVE))
-        .orderBy(...byRank)
-        .limit(300)
-        // 컬럼이 아직 없으면(수집 스크립트가 아직 안 돌았으면) 이름으로만 검색
-        .catch(() =>
-          db()
-            .select({ row: P, terms: sql<string | null>`null` })
+      words.length
+        ? db()
+            .select({ row: LIST, terms: sql<string | null>`search_terms` })
             .from(P)
-            .where(and(or(...terms.map((t) => ilike(P.name, `%${t}%`))), LIVE))
+            .where(and(or(and(...words.map(has)), ...syn), LIVE))
             .orderBy(...byRank)
-            .limit(300),
-        ),
+            .limit(300)
+        : [],
       db()
         .select()
         .from(schema.posts)
@@ -319,8 +315,26 @@ export const dbData = {
           ),
         ),
     ]);
+    // 결과가 적으면 단어 중 일부만 맞는 상품을 '비슷한 상품'으로 (많이 맞는 순)
+    const loose = words.filter((w) => w.length >= 2);
+    const related =
+      found.length < 12 && loose.length > 1
+        ? await db()
+            .select(LIST)
+            .from(P)
+            .where(
+              and(
+                or(...loose.map(has)),
+                found.length ? sql`${P.id} NOT IN (${sql.join(found.map((f) => sql`${f.row.id}`), sql`, `)})` : undefined,
+                LIVE,
+              ),
+            )
+            .orderBy(sql`(${sql.join(loose.map((w) => sql`${has(w)}::int`), sql` + `)}) DESC`, ...byRank)
+            .limit(24)
+        : [];
     return {
-      products: rankSearch(q, terms, found).slice(0, 60),
+      products: rankSearch(q, terms, found),
+      related: related.map((r) => toProduct(r)),
       posts: posts.map(toPost),
     };
   },

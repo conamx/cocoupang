@@ -34,7 +34,7 @@ const EMPTY: { [K in keyof Repo]: Awaited<ReturnType<Repo[K]>> } = {
   getProductIndex: [],
   getPosts: [],
   getPost: null,
-  search: { products: [], posts: [] },
+  search: { products: [], related: [], posts: [] },
 };
 // 'then' 은 undefined 로 — 아니면 await 가 이 객체를 Promise 로 착각해 영원히 기다림
 const buildStub = new Proxy({} as Repo, {
@@ -208,15 +208,16 @@ export async function getBrand(slug: string): Promise<DiscountBrand | null> {
   return seedBrands.find((b) => b.slug === slug) ?? null;
 }
 
-export async function search(q: string): Promise<{ products: Product[]; posts: Post[] }> {
+export async function search(q: string): Promise<{ products: Product[]; related: Product[]; posts: Post[] }> {
   const needle = q.trim();
-  if (!needle) return { products: [], posts: [] };
+  if (!needle) return { products: [], related: [], posts: [] };
   if (useDb()) return (await repo()).search(needle);
   const n = needle.toLowerCase();
   const match = (s: string) => s.toLowerCase().includes(n);
   const terms = expandQuery(needle).map((t) => t.toLowerCase());
   return {
     products: seedProducts.filter((p) => terms.some((t) => p.name.toLowerCase().includes(t))),
+    related: [],
     posts: seedPosts.filter((p) => isPublished(p) && (match(p.title) || match(p.summary))),
   };
 }

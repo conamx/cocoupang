@@ -1,8 +1,9 @@
 import type { PricePoint } from '@/lib/types';
 import { shortDate } from '@/lib/format';
+import { ChartHover, type HoverPoint } from '@/components/ChartHover';
 
 /**
- * 가격 그래프 (서버에서 그리는 SVG, JS 없음). 가격은 하루 동안 그대로라 계단형 선.
+ * 가격 그래프 (서버에서 그리는 SVG, 마우스·터치로 날짜별 가격을 보는 층만 ChartHover). 가격은 하루 동안 그대로라 계단형 선.
  *   mini    — 가격 카드 안에 들어가는 작은 선 (글자 없음)
  *   compact — 모바일용 비율 (글자가 작아지지 않게)
  */
@@ -79,8 +80,8 @@ export function PriceChart({
   )
     ticks.splice(1, 0, mid);
 
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="날짜별 쿠팡 판매가 그래프">
+  const svg = (
+    <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
       <defs>
         <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.18" />
@@ -118,4 +119,45 @@ export function PriceChart({
         ))}
     </svg>
   );
+  if (mini) return svg;
+  return (
+    <div className="relative select-none">
+      {svg}
+      <ChartHover points={dailyPoints(byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100 }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
+    </div>
+  );
+}
+
+const DAY = 86_400_000;
+/**
+ * 첫 기록일부터 마지막 날까지 하루 하나씩 (기록 없는 날은 전날 가격 그대로 — 계단선과 같은 값).
+ * 기록 있는 날은 그 기록 위치, 없는 날은 그날 정오(한국) 위치.
+ */
+export function dailyPoints(
+  byDay: Map<string, PricePoint>,
+  X: (iso: string) => number,
+  Y: (v: number) => number,
+  xMin: number,
+  xMax: number,
+): HoverPoint[] {
+  const keys = [...byDay.keys()];
+  if (keys.length === 0) return [];
+  const out: HoverPoint[] = [];
+  let prev: number | null = null;
+  for (let t = Date.parse(keys[0]); t <= Date.parse(keys[keys.length - 1]); t += DAY) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    const rec = byDay.get(day);
+    const price: number = rec ? rec.price : prev!;
+    const x = X(rec ? rec.observedAt : `${day}T03:00:00Z`);
+    const dt = new Date(t);
+    out.push({
+      x: Math.min(Math.max(x, xMin), xMax),
+      y: Y(price),
+      label: `${dt.getUTCMonth() + 1}월 ${dt.getUTCDate()}일 (${'일월화수목금토'[dt.getUTCDay()]})`,
+      price,
+      diff: prev === null ? 0 : price - prev,
+    });
+    prev = price;
+  }
+  return out;
 }

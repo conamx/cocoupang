@@ -419,6 +419,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <div className="hidden sm:block">
               <PriceChart history={p.history} avg={hasRange ? s.avg : undefined} current={cur} />
             </div>
+            <p className="mt-1 text-center text-[11px] text-gray-400">그래프를 누르거나 마우스를 올리면 그날 가격이 보여요</p>
             {wd && (
               <p className="mt-2 text-[13px] text-gray-600 dark:text-gray-400">
                 기록한 {wd.days}일 동안 <b>{wd.low}요일</b> 평균 가격이 가장 낮았어요 (전체 평균보다 {wd.pct}% 낮음). 기록 기간이 짧아 참고용이에요.
