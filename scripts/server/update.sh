@@ -176,11 +176,29 @@ try: out["사이트 오류 로그(24시간, 마지막 30줄)"] = open(sys.argv[2
 except Exception: pass
 try: out["서버 자원"] = open(sys.argv[3]).read().splitlines()
 except Exception: pass
+try: out["DB 이전"] = open(sys.argv[4]).read().splitlines()[-40:]
+except Exception: pass
 print(json.dumps(out, ensure_ascii=False, indent=1))
-' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" "$SDIR/server-res.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
+' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" "$SDIR/server-res.txt" "$SDIR/db-log.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
   if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
 fi
 if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi
+
+# 12/14: DB 를 이 서버로 옮기기 — scripts/server/db-phase 의 단계가 바뀌면 db.sh 를 한 번 실행 (기록은 crawl-stats "DB 이전")
+# 실패하면 같은 단계는 두 번까지만 다시 (Supabase 전송량을 아끼려고). 다시 하려면 단계 이름을 바꿈 (install-1 → install-2)
+PHASE=$(curl -fsSL --max-time 20 "$RAW/db-phase?t=$(date +%s)" 2>/dev/null | head -1 | tr -cd 'a-z0-9-' || true)
+if [ -n "$PHASE" ] && [ "$PHASE" != "$(cat "$SDIR/db-done" 2>/dev/null)" ] && [ "$(cat "$SDIR/db-fail-$PHASE" 2>/dev/null || echo 0)" -lt 2 ]; then
+  if curl -fsSL --max-time 20 "$RAW/db.sh?t=$(date +%s)" -o /tmp/shareinfo-db.sh && bash -n /tmp/shareinfo-db.sh; then
+    if timeout 2400 bash /tmp/shareinfo-db.sh "$PHASE" >> "$SDIR/db-log.txt" 2>&1; then
+      echo "$PHASE" > "$SDIR/db-done"
+    else
+      echo $(( $(cat "$SDIR/db-fail-$PHASE" 2>/dev/null || echo 0) + 1 )) > "$SDIR/db-fail-$PHASE"
+      echo "$(date -u +%m-%dT%H:%M) [$PHASE] 실패" >> "$SDIR/db-log.txt"
+    fi
+    sed -i -E 's#postgres(ql)?://[^ ]*#postgres://***#g' "$SDIR/db-log.txt"
+    if [ -f "$SDIR/crawl.json" ]; then touch -d '1 hour ago' "$SDIR/crawl.json"; fi # 다음 차례에 crawl-stats 바로 갱신
+  fi
+fi
 
 FORCE=${1:-}
 NEW=$(git ls-remote "$REPO" refs/heads/main | cut -c1-40)
