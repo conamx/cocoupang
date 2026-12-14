@@ -390,16 +390,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       {/* 가격이 그대로여도 그래프는 항상 (오늘까지 가로선) */}
       {(
         <section className="mt-8">
-          <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="text-base font-bold">가격 변동</h2>
-            <span className="text-xs text-gray-400">
-              {hasRange
-                ? `${md(s.firstAt)}부터 ${s.days}일째 추적 · 30일간 ${s.changes30}번 바뀜`
-                : s.days > 1
-                  ? `${md(s.firstAt)}부터 ${s.days}일째 변동 없음`
-                  : `${md(s.firstAt || s.checkedAt)}부터 기록 중`}
-            </span>
-          </div>
+          <h2 className="mb-2 text-base font-bold">가격 변동</h2>
           <div className={card}>
             <div className="sm:hidden">
               <PriceChart history={p.history} avg={hasRange ? s.avg : undefined} compact current={cur} />
