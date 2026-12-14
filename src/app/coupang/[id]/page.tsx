@@ -122,7 +122,6 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const options = optionRows(p);
   const curUnit = options.find((o) => o.current)?.unit ?? unit;
   // 옵션 변경은 30일 안의 것만 안내
-  const change = p.optionChange && Date.now() - new Date(p.optionChange.at).getTime() < 30 * DAY ? p.optionChange : undefined;
   const jsonLd = [
     {
       '@context': 'https://schema.org',
@@ -270,19 +269,6 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                 {stale}일 전에 확인한 가격이에요. 지금 가격은 쿠팡에서 확인해 주세요.
               </p>
             )
-          )}
-          {change && (
-            <p className="mt-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
-              {change.from !== change.to ? (
-                <>
-                  {md(change.at)}부터 쿠팡 대표 옵션이 바뀌어 <b>{optionLabel(change.to)}</b> 기준으로 기록해요 (이전:{' '}
-                  {optionLabel(change.from)}).
-                </>
-              ) : (
-                <>{md(change.at)}부터 쿠팡에서 보여 주는 판매 옵션이 바뀌어 그 옵션 기준으로 기록해요.</>
-              )}{' '}
-              그래프도 바뀐 옵션 기준이에요.
-            </p>
           )}
           {p.source === 'goldbox' && (
             <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
