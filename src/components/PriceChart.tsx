@@ -78,6 +78,8 @@ export function PriceChart({
   // 실제로 가격을 확인한 날마다 작은 점 (하루뿐인 상품에 넣은 가짜 시작점은 제외)
   const real = new Set<PricePoint>(byDay.values());
   const dots = pts.filter((_, i) => real.has(data[i]) && i !== pts.length - 1);
+  // 가장 쌌던 가격 (가격이 한 번이라도 바뀐 상품만) — 그날들은 빨간 점, 툴팁에 '최저'
+  const lowest = mn.price !== mx.price ? mn.price : null;
 
   const svg = (
     <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
@@ -92,7 +94,14 @@ export function PriceChart({
         <line x1={padL} x2={w - padR} y1={Y(avg)} y2={Y(avg)} className="stroke-gray-300 dark:stroke-gray-600" strokeDasharray="3 4" strokeWidth={1} />
       )}
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
-      {!mini && dots.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={2.6} className="fill-white stroke-blue-600 dark:fill-gray-950 dark:stroke-blue-400" strokeWidth={1.5} />)}
+      {!mini &&
+        dots.map((p, i) =>
+          p.price === lowest ? (
+            <circle key={i} cx={p.x} cy={p.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />
+          ) : (
+            <circle key={i} cx={p.x} cy={p.y} r={2.6} className="fill-white stroke-blue-600 dark:fill-gray-950 dark:stroke-blue-400" strokeWidth={1.5} />
+          ),
+        )}
       <circle cx={end.x} cy={end.y} r={mini ? 3.5 : 4.5} className="fill-blue-600 dark:fill-blue-400" />
       {!mini &&
         mn.price !== mx.price &&
@@ -100,7 +109,7 @@ export function PriceChart({
           { p: mn, label: '최저', dy: 18 },
           { p: mx, label: '최고', dy: -10 },
         ].map(({ p, label, dy }) => (
-          <text key={label} x={labelX(p.x)} y={p.y + dy} textAnchor="middle" fontSize={12} fontWeight={700} className="fill-gray-500">
+          <text key={label} x={labelX(p.x)} y={p.y + dy} textAnchor="middle" fontSize={12} fontWeight={700} className={label === '최저' ? 'fill-red-500' : 'fill-gray-500'}>
             {label} {p.price.toLocaleString('ko-KR')}
           </text>
         ))}
@@ -123,7 +132,7 @@ export function PriceChart({
   return (
     <div className="relative select-none">
       {svg}
-      <ChartHover points={dailyPoints(byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100 }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
+      <ChartHover points={dailyPoints(byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100, low: p.price === lowest }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
     </div>
   );
 }

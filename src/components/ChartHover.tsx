@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-export type HoverPoint = { x: number; y: number; label: string; price: number; diff: number };
+export type HoverPoint = { x: number; y: number; label: string; price: number; diff: number; low?: boolean };
 
 /**
  * 가격 그래프 위에 덮는 투명한 층 — 마우스를 올리거나 손가락으로 누르면 그날 가격을 보여 줌.
@@ -47,6 +47,7 @@ export function ChartHover({ points, plot }: { points: HoverPoint[]; plot: { top
             }
           >
             <span className="opacity-70">{p.label}</span> <b className="tabular-nums">{p.price.toLocaleString('ko-KR')}원</b>
+            {p.low && <span className="ml-1 rounded bg-red-500 px-1 py-px text-[10px] font-bold text-white">최저</span>}
             {p.diff !== 0 && (
               <span className={`ml-1 font-semibold ${p.diff < 0 ? 'text-sky-300 dark:text-blue-600' : 'text-rose-300 dark:text-rose-600'}`}>
                 {p.diff < 0 ? '▼' : '▲'}
