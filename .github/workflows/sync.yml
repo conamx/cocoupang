@@ -62,7 +62,16 @@ jobs:
       - if: steps.guard.outputs.skip != '1'
         run: npm ci --no-audit --no-fund
       - if: steps.guard.outputs.skip != '1'
-        run: npx tsx scripts/sync.ts $JOB
+        # 12/14: DB 를 오라클 서버로 옮김 — scripts/server/db-phase 가 cutover 면 서버 DB 로.
+        # 비밀번호는 서버와 여기 둘 다 있는 CRON_SECRET 으로 똑같이 계산 (따로 옮겨 적지 않게). 아니면 기존 secret(Supabase)
+        run: |
+          if grep -q '^cutover' scripts/server/db-phase 2>/dev/null; then
+            PW=$(printf shareinfo-db | openssl dgst -sha256 -hmac "$CRON_SECRET" | awk '{print $NF}')
+            echo "::add-mask::$PW"
+            export DATABASE_URL="postgres://shareinfo:$PW@129.225.178.126:5432/shareinfo?sslmode=require"
+            echo "DB: 오라클 서버"
+          fi
+          npx tsx scripts/sync.ts $JOB
       - name: 다음 이어달리기 실행
         if: success() && env.JOB == 'loop' && steps.guard.outputs.skip != '1'
         env:

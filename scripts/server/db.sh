@@ -56,8 +56,13 @@ EOF
   iptables -C INPUT -p tcp -m state --state NEW --dport 5432 -j ACCEPT 2>/dev/null ||
     iptables -I INPUT 5 -p tcp -m state --state NEW --dport 5432 -j ACCEPT
   netfilter-persistent save >/dev/null 2>&1 || true
-  # 계정 (비밀번호는 한 번 만들어 계속 씀)
-  [ -s "$PWF" ] || (umask 077; openssl rand -hex 24 > "$PWF")
+  # 계정 비밀번호: CRON_SECRET 으로 계산 — GitHub Actions(sync.yml)도 같은 값을 계산해서 접속 (사람이 옮겨 적지 않게)
+  local cs; cs=$(envget CRON_SECRET)
+  if [ -n "$cs" ]; then
+    (umask 077; printf shareinfo-db | openssl dgst -sha256 -hmac "$cs" | awk '{print $NF}' > "$PWF")
+  else
+    [ -s "$PWF" ] || (umask 077; openssl rand -hex 24 > "$PWF")
+  fi
   PW=$(cat "$PWF")
   sudo -u postgres psql -qtAc "SELECT 1 FROM pg_roles WHERE rolname = 'shareinfo'" | grep -q 1 || sudo -u postgres psql -qc "CREATE ROLE shareinfo LOGIN"
   sudo -u postgres psql -qc "ALTER ROLE shareinfo PASSWORD '$PW'" >/dev/null
