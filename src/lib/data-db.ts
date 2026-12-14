@@ -213,7 +213,13 @@ export const dbData = {
       .select(LIST)
       .from(P)
       .where(and(sql`${P.categoryId} = (SELECT category_id FROM ${cur} c)`, ne(P.id, id), LIVE))
-      .orderBy(sql`abs(${P.currentPrice} - (SELECT current_price FROM ${cur} c))`, ...byRank)
+      // 같은 쿠팡 검색어로 수집된 상품(같은 품목) 먼저, 그다음 가격이 비슷한 순
+      // (12/14: 카테고리 안에서 가격만 보니 트레이닝바지 옆에 같은 19,800원 핫팩·장작이 나왔음)
+      .orderBy(
+        sql`coalesce(string_to_array(nullif(search_terms, ''), '|') && (SELECT string_to_array(nullif(search_terms, ''), '|') FROM products WHERE id = ${id}), false) DESC`,
+        sql`abs(${P.currentPrice} - (SELECT current_price FROM ${cur} c))`,
+        ...byRank,
+      )
       .limit(limit);
     return rows.map((r) => toProduct(r));
   },

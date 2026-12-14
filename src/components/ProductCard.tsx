@@ -5,9 +5,6 @@ import { coupangLink, won } from '@/lib/format';
 import { PriceChange } from '@/components/PriceChange';
 import { productPath } from '@/lib/product-url';
 
-/** 등록·갱신 3일 이내면 NEW */
-const isNew = (iso: string) => Date.now() - new Date(iso).getTime() < 3 * 86_400_000;
-
 export function ProductCard({ product, showRange }: { product: Product; showRange?: boolean }) {
   const atLow = product.currentPrice <= product.lowestPrice && product.highestPrice > product.lowestPrice;
   const href = productPath(product);
@@ -26,9 +23,6 @@ export function ProductCard({ product, showRange }: { product: Product; showRang
           )}
           {!atLow && product.source === 'goldbox' && (
             <span className="pc-tag bg-amber-500">골드박스</span>
-          )}
-          {!atLow && product.source !== 'goldbox' && isNew(product.updatedAt) && (
-            <span className="pc-tag bg-blue-600">NEW</span>
           )}
         </div>
       </Link>

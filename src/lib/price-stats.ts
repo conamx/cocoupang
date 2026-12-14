@@ -55,7 +55,7 @@ export function priceStats(p: Product): PriceStats {
   let verdict: PriceStats['verdict'];
   if (count < 2) verdict = { text: '가격 기록 시작', tone: 'flat' };
   else if (highPrice === lowPrice) verdict = { text: '가격 변동 없음', tone: 'flat' };
-  else if (cur <= lowPrice) verdict = { text: '지금 최저가', tone: 'down' };
+  else if (cur <= lowPrice) verdict = { text: cur < avg && diffPct >= 5 ? `지금 최저가 · 평균보다 ${diffPct}%↓` : '지금 최저가', tone: 'down' };
   else if (cur >= highPrice) verdict = { text: '최근 최고가', tone: 'up' };
   else if (cur < avg) verdict = { text: `평균보다 ${diffPct}% 저렴`, tone: 'down' };
   else if (cur > avg) verdict = { text: `평균보다 ${diffPct}% 비쌈`, tone: 'up' };
