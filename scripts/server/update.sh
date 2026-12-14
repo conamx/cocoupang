@@ -88,8 +88,9 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
     fi
     tail -n 150000 "$ALOG"
   } | nice -n 10 python3 -c '
-import json, sys, time, collections, os
+import json, sys, time, collections, os, urllib.parse
 HIST = sys.argv[1]
+SQH = os.path.join(os.path.dirname(HIST), "search-terms.jsonl")
 now = time.time(); bots = ["yeti", "googlebot", "bingbot", "daum", "applebot", "gptbot", "claudebot", "bytespider", "ahrefsbot", "semrushbot", "meta-externalagent", "amazonbot", "site-audit", "baiduspider", "reflectionbot", "oai-searchbot", "chatgpt-user", "yandexbot", "perplexity", "dataforseobot", "exasearchbot", "meta-webindexer"]
 def bot(ua):
     u = ua.lower()
@@ -100,6 +101,7 @@ def kst(ts, f="%m-%d %H:%M"): return time.strftime(f, time.gmtime(ts + 9 * 3600)
 win = {"1시간": 3600, "24시간": 86400}
 out = {"만든 시각(한국)": kst(now, "%Y-%m-%d %H:%M")}
 rows = []; uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter(); refs = collections.Counter(); aip = collections.Counter()
+sq = {}
 for line in sys.stdin:
     try: r = json.loads(line)
     except Exception: continue
@@ -113,6 +115,10 @@ for line in sys.stdin:
         if u.startswith("/_next/") or "_rsc=" in u or u.startswith("/api/") or "." in u.split("?")[0].rsplit("/", 1)[-1]: pv["조각·미리불러오기"] += 1
         else:
             pv["페이지"] += 1; ips.add(req.get("client_ip") or req.get("remote_ip")); pua[ua[:160]] += 1
+            # 12/14: 사이트 안에서 사람이 검색한 단어 (검색어만, 누가 했는지는 안 남김)
+            if u.startswith("/search?"):
+                w = urllib.parse.parse_qs(u.split("?", 1)[1]).get("q", [""])[0].strip()[:40]
+                if w: sq[(r.get("ts", 0), w)] = 1
             # 12/10: 어디서 왔는지 (리퍼러 도메인 또는 utm_source — ChatGPT 는 utm_source=chatgpt.com 을 붙임)
             rf = (req.get("headers", {}).get("Referer") or [""])[0]
             q = u.split("?", 1)[1] if "?" in u else ""
@@ -159,6 +165,20 @@ out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
 out["사람/기타 실제 페이지 열람(24시간)"] = {"페이지": pv["페이지"], "조각·미리불러오기": pv["조각·미리불러오기"], "서로 다른 접속 수": len(ips), "페이지 많이 연 브라우저": dict(pua.most_common(6))}
 out["들어온 곳(24시간, 페이지)"] = dict(refs.most_common(15))
 out["AI 에서 들어온 페이지(24시간)"] = dict(aip.most_common(15))
+# 12/14: 사이트 검색어 7일치 (접속 기록은 금방 넘어가서 따로 쌓음)
+sqh = {}
+try:
+    for line in open(SQH):
+        try: h = json.loads(line); sqh[(h[0], h[1])] = h
+        except Exception: pass
+except FileNotFoundError: pass
+for (ts, w) in sq: sqh[(ts, w)] = [ts, w]
+sqk = sorted((h for h in sqh.values() if now - h[0] <= 7 * 86400), key=lambda h: h[0])
+with open(SQH + ".tmp", "w") as f:
+    for h in sqk: f.write(json.dumps(h, ensure_ascii=False) + "\n")
+os.replace(SQH + ".tmp", SQH)
+out["사이트 검색어(7일, 많은 순)"] = dict(collections.Counter(h[1] for h in sqk).most_common(40))
+out["사이트 검색어(최근 20개, 한국 시각)"] = [f"{kst(h[0])} {h[1]}" for h in sqk[-20:]][::-1]
 # 12/10: 사용자가 AI 에 물어볼 때 AI 가 그 자리에서 읽어 간 페이지 (질문 내용은 안 오지만 무엇을 물었는지 짐작 가능)
 out["AI 가 대답하려고 읽은 페이지(24시간)"] = dict(collections.Counter(f"{b} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if b in ("chatgpt-user", "perplexity") and now - ts <= 86400).most_common(20))
 # 12/9: 구글봇이 12/7 1625 → 12/8 151 로 줄어 원인 확인용 (무엇을 가져갔는지·응답 속도·오류)
