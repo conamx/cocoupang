@@ -233,32 +233,57 @@ function keywordsForThisHour(perRun: number) {
 }
 
 /**
- * 12/14: 사이트에서 사람이 검색했는데 수집 검색어 목록에 없는 말 → 쿠팡에서 한 번 검색해 상품을 들여옴
- * (라탄 바구니·이불 수납함처럼 찾는 사람은 있는데 상품이 없던 말). 같은 말은 다시 검색하지 않음.
- * 사이트 검색어는 서버가 /api/crawl-stats 에 7일치를 모아 둠.
+ * 12/14: 사람들이 찾는 것 = 매일 갱신할 것. 서버가 /api/crawl-stats 에 7일치를 모아 둠 (실행마다 한 번만 읽음)
+ *  - terms: 사이트 검색어 + 사람이 연 품목 페이지 (많은 순)
+ *  - ids:   사람이 연 상품 페이지 (많은 순)
  */
-async function siteSearchTerms(max = Number(process.env.SITE_TERMS_PER_RUN ?? 3)): Promise<string[]> {
+type Demand = { terms: string[]; ids: string[] };
+let demandCache: Promise<Demand> | null = null;
+const normTerm = (t: string) => t.toLowerCase().replace(/\s+/g, '');
+function demand(): Promise<Demand> {
+  demandCache ??= (async () => {
+    try {
+      const r = await fetch(`${site.url}/api/crawl-stats`, { signal: AbortSignal.timeout(15_000) });
+      const d = (await r.json()) as Record<string, Record<string, number>>;
+      const count = new Map<string, { term: string; n: number }>();
+      for (const key of ['사이트 검색어(7일, 많은 순)', '사람이 본 품목(7일, 많은 순)'])
+        for (const [t, n] of Object.entries(d[key] ?? {})) {
+          const term = t.trim();
+          // 상품번호·숫자만 친 것은 검색어로 안 씀
+          if (term.length < 2 || term.length > 30 || /^\d+$/.test(term)) continue;
+          const k = normTerm(term);
+          const cur = count.get(k);
+          count.set(k, { term: cur?.term ?? term, n: (cur?.n ?? 0) + n });
+        }
+      return {
+        terms: [...count.values()].sort((a, b) => b.n - a.n).map((x) => x.term),
+        ids: Object.keys(d['사람이 본 상품(7일, 많은 순)'] ?? {}),
+      };
+    } catch {
+      return { terms: [], ids: [] };
+    }
+  })();
+  return demandCache;
+}
+
+/**
+ * 이번에 쿠팡에서 검색할 '사람들이 찾는 말' — 20시간 안에 검색 안 한 것만, 많이 찾은 순으로.
+ * 검색 한 번에 그 말로 나오는 상품 수십 개 가격이 함께 갱신되므로 매일 한 번씩 돌림.
+ * 수집 검색어 목록에 없는 말(라탄 바구니 등)도 이렇게 상품이 들어와 사이트 검색에 걸림.
+ */
+async function hotTerms(max = Number(process.env.HOT_TERMS_PER_RUN ?? 5)): Promise<string[]> {
   if (max <= 0) return [];
-  let counts: Record<string, number> = {};
-  try {
-    const r = await fetch(`${site.url}/api/crawl-stats`, { signal: AbortSignal.timeout(15_000) });
-    counts = ((await r.json()) as Record<string, Record<string, number>>)['사이트 검색어(7일, 많은 순)'] ?? {};
-  } catch {
-    return [];
-  }
-  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, '');
-  const known = new Set(searchKeywords.map((k) => norm(k.keyword)));
-  const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'site_terms_done'`)) as unknown as { value: string }[];
-  const done = new Set<string>(JSON.parse(r[0]?.value ?? '[]'));
-  // 상품번호·숫자만 친 것은 빼고, 많이 검색한 순 (crawl-stats 가 이미 많은 순)
-  const pick = Object.keys(counts)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && t.length <= 30 && !/^\d+$/.test(t) && !known.has(norm(t)) && !done.has(norm(t)))
-    .slice(0, max);
+  const { terms } = await demand();
+  if (!terms.length) return [];
+  const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'hot_terms_last'`)) as unknown as { value: string }[];
+  const last: Record<string, number> = JSON.parse(r[0]?.value ?? '{}');
+  const pick = terms.filter((t) => !(Date.now() - (last[normTerm(t)] ?? 0) < 20 * 3_600_000)).slice(0, max);
   if (pick.length) {
-    const next = JSON.stringify([...done, ...pick.map(norm)].slice(-1000));
+    for (const t of pick) last[normTerm(t)] = Date.now();
+    // 2주 넘게 안 찾은 말은 지움 (표가 끝없이 커지지 않게)
+    for (const k of Object.keys(last)) if (Date.now() - last[k] > 14 * 86_400_000) delete last[k];
     await db().execute(sql`
-      INSERT INTO sync_state (key, value, updated_at) VALUES ('site_terms_done', ${next}::text, now())
+      INSERT INTO sync_state (key, value, updated_at) VALUES ('hot_terms_last', ${JSON.stringify(last)}::text, now())
       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`);
   }
   return pick;
@@ -425,11 +450,16 @@ export async function syncCoupangSearch(
   if (!hasCoupangKeys()) return { ...result, skipped: '쿠팡 파트너스 키 미설정' };
   const cd = await cooldownUntil();
   if (cd) return { ...result, skipped: `호출 제한 휴식 중 (${cd.toISOString()} 까지)` };
-  // 사이트 검색어는 카테고리를 모르므로 쿠팡이 알려 주는 카테고리로 (etc 이면 기타)
-  const siteKw = new Set(await siteSearchTerms().catch(() => [] as string[]));
-  for (const t of siteKw) {
-    ks.push({ keyword: t, categoryId: etcCategory.id });
-    result.keywords.push(`${t}(사이트 검색어)`);
+  // 사람들이 찾는 말은 매일 (이번 시간 순환에 이미 있는 말은 빼고). 목록에 있는 말은 그 카테고리,
+  // 없는 말은 카테고리를 모르므로 쿠팡이 알려 주는 카테고리로 (못 맞추면 기타)
+  const inRun = new Set(ks.map((k) => normTerm(k.keyword)));
+  const siteKw = new Set<string>();
+  for (const t of await hotTerms().catch(() => [] as string[])) {
+    if (inRun.has(normTerm(t))) continue;
+    const known = searchKeywords.find((k) => normTerm(k.keyword) === normTerm(t));
+    ks.push(known ?? { keyword: t, categoryId: etcCategory.id });
+    if (!known) siteKw.add(t);
+    result.keywords.push(`${t}(찾는 사람 있음)`);
   }
 
   // 지금 골드박스인 상품 — 쿠팡 검색 API 는 맞는 상품이 없을 때 골드박스 추천을 대신 돌려주는 경우가 있어서 거르는 데 씀
@@ -491,8 +521,9 @@ export async function syncCoupangSearch(
   );
   const intake = cov.ratio >= minCov;
   (result as { intake?: string }).intake = `${intake ? '새 상품 받음' : '새 상품 멈춤(있는 상품 먼저)'} · 확인 ${Math.round(cov.ratio * 100)}%`;
-  // 사람이 사이트에서 찾은 말로 나온 상품은 확인 비율과 상관없이 받음 (찾는 사람이 있는 상품)
-  const wanted = new Set([...tags].filter(([kw]) => siteKw.has(kw)).flatMap(([, ids]) => ids));
+  // 사람들이 찾는 말로 나온 상품은 확인 비율과 상관없이 받음 (찾는 사람이 있는 상품)
+  const hot = new Set((await demand()).terms.map(normTerm));
+  const wanted = new Set([...tags].filter(([kw]) => hot.has(normTerm(kw))).flatMap(([, ids]) => ids));
   const candidates = [...rows.values()].filter((x) => !manual.has(x.productId) && (intake || existing.has(x.productId) || wanted.has(x.productId)));
   const { price: all } = await splitByVendor(candidates);
   result.collected = rows.size;
@@ -698,9 +729,21 @@ async function ensureSearchTermsColumn() {
  */
 export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_PER_RUN ?? 30)) {
   // budget = 이번 시간에 쓸 검색 호출 수 (상품 하나에 1~2번)
-  const result = { tried: 0, found: 0, updated: 0, relocked: 0, alsoUpdated: 0, calls: 0, errors: [] as string[] };
+  const result = { tried: 0, found: 0, updated: 0, relocked: 0, alsoUpdated: 0, calls: 0, errors: [] as string[], hot: '' };
   if (budget <= 0 || !hasCoupangKeys() || (await cooldownUntil())) return result;
   await ensureTries();
+  // 12/14: 사람이 본 상품 → 사람들이 찾는 말로 모인 상품 → 나머지 오래된 순 (사람이 보는 그래프는 매일 이어지게)
+  const want = await demand();
+  const arr = (xs: string[]) => sql`ARRAY[${sql.join((xs.length ? xs : ['-']).map((x) => sql`${x}`), sql`, `)}]::text[]`;
+  const ids = arr(want.ids);
+  const terms = arr(want.terms);
+  // 따라가고 있는지 확인용: 사람이 본 상품 중 24시간 안에 가격 확인한 비율
+  if (want.ids.length) {
+    const [h] = (await db().execute(
+      sql`SELECT count(*) FILTER (WHERE updated_at > now() - interval '24 hours')::int AS fresh, count(*)::int AS total FROM products WHERE id = ANY(${ids})`,
+    )) as unknown as { fresh: number; total: number }[];
+    result.hot = `사람이 본 상품 ${h.total}개 중 24시간 안 확인 ${h.fresh}개`;
+  }
   // 직접 등록 상품(manual)도 포함 — 이름·이미지·직접 넣은 링크는 그대로 두고 가격만 갱신
   const stale = (await db().execute(sql`
     SELECT p.id, p.name, p.image, p.source, p.category_id, p.category_label, p.current_price, p.vendor_item_id,
@@ -710,7 +753,10 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
     WHERE p.updated_at < now() - interval '20 hours'
       AND (t.tried_at IS NULL OR t.tried_at < now() - interval '20 hours')
       AND NOT (${ENDED} AND t.tried_at > now() - interval '7 days')
-    ORDER BY p.updated_at ASC LIMIT ${budget}`)) as unknown as {
+    ORDER BY p.id = ANY(${ids}) DESC,
+      coalesce(string_to_array(nullif(p.search_terms, ''), '|') && ${terms}, false) DESC,
+      p.updated_at ASC
+    LIMIT ${budget}`)) as unknown as {
     id: string;
     name: string;
     image: string;

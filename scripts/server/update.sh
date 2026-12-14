@@ -102,6 +102,9 @@ win = {"1시간": 3600, "24시간": 86400}
 out = {"만든 시각(한국)": kst(now, "%Y-%m-%d %H:%M")}
 rows = []; uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter(); refs = collections.Counter(); aip = collections.Counter()
 sq = {}
+vw = {}
+import re
+PID = re.compile(r"^/coupang/(?:[^/]*-)?([0-9]{5,})$")
 for line in sys.stdin:
     try: r = json.loads(line)
     except Exception: continue
@@ -111,6 +114,14 @@ for line in sys.stdin:
     if b == "사람/기타" and now - r.get("ts", 0) <= 3600: uas[ua[:120]] += 1
     # 12/9: 사람·기타 요청 수는 화면 조각(_next)·미리 불러오기(_rsc)까지 다 센 것 → 실제 페이지 열람만 따로 (IP 는 개수만, 저장·표시 안 함)
     u = req.get("uri", "")
+    # 12/14: 사람이 연 상품·품목 페이지 → 수집기가 이 상품들을 매일 먼저 갱신 (리퍼러 없는 요청은 크롤러로 보고 뺌,
+    #        사이트 안 이동은 _rsc 요청으로 오고, 화면에 보이기만 한 링크의 미리 불러오기는 Next-Router-Prefetch 가 붙음)
+    hd = req.get("headers", {})
+    if b == "사람/기타" and hd.get("Referer") and not hd.get("Next-Router-Prefetch") and not hd.get("Purpose"):
+        pth = urllib.parse.unquote(u.split("?")[0])
+        m = PID.match(pth)
+        if m: vw[(r.get("ts", 0), "p", m.group(1))] = 1
+        elif pth.startswith("/coupang/k/"): vw[(r.get("ts", 0), "k", pth[11:].replace("-", " ")[:40])] = 1
     if b == "사람/기타" and now - r.get("ts", 0) <= 86400:
         if u.startswith("/_next/") or "_rsc=" in u or u.startswith("/api/") or "." in u.split("?")[0].rsplit("/", 1)[-1]: pv["조각·미리불러오기"] += 1
         else:
@@ -178,6 +189,20 @@ with open(SQH + ".tmp", "w") as f:
     for h in sqk: f.write(json.dumps(h, ensure_ascii=False) + "\n")
 os.replace(SQH + ".tmp", SQH)
 out["사이트 검색어(7일, 많은 순)"] = dict(collections.Counter(h[1] for h in sqk).most_common(40))
+VWH = os.path.join(os.path.dirname(HIST), "views.jsonl")
+vwh = {}
+try:
+    for line in open(VWH):
+        try: h = json.loads(line); vwh[(h[0], h[1], h[2])] = h
+        except Exception: pass
+except FileNotFoundError: pass
+for k in vw: vwh[k] = list(k)
+vwk = sorted((h for h in vwh.values() if now - h[0] <= 7 * 86400), key=lambda h: h[0])
+with open(VWH + ".tmp", "w") as f:
+    for h in vwk: f.write(json.dumps(h, ensure_ascii=False) + "\n")
+os.replace(VWH + ".tmp", VWH)
+out["사람이 본 상품(7일, 많은 순)"] = dict(collections.Counter(h[2] for h in vwk if h[1] == "p").most_common(1500))
+out["사람이 본 품목(7일, 많은 순)"] = dict(collections.Counter(h[2] for h in vwk if h[1] == "k").most_common(200))
 out["사이트 검색어(최근 20개, 한국 시각)"] = [f"{kst(h[0])} {h[1]}" for h in sqk[-20:]][::-1]
 # 12/10: 사용자가 AI 에 물어볼 때 AI 가 그 자리에서 읽어 간 페이지 (질문 내용은 안 오지만 무엇을 물었는지 짐작 가능)
 out["AI 가 대답하려고 읽은 페이지(24시간)"] = dict(collections.Counter(f"{b} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if b in ("chatgpt-user", "perplexity") and now - ts <= 86400).most_common(20))
