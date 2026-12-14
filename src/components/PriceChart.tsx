@@ -1,5 +1,4 @@
 import type { PricePoint } from '@/lib/types';
-import { shortDate } from '@/lib/format';
 import { ChartHover, type HoverPoint } from '@/components/ChartHover';
 
 /**
@@ -69,16 +68,16 @@ export function PriceChart({
   const mn = pts.reduce((a, p) => (p.price <= a.price ? p : a));
   const mx = pts.reduce((a, p) => (p.price >= a.price ? p : a));
   const labelX = (x: number) => Math.min(Math.max(x, 44), w - 44);
-  // 날짜 눈금: 처음·끝은 항상, 가운데는 겹치지 않을 때만 (같은 날짜이거나 너무 붙으면 생략)
-  const last = pts.length - 1;
-  const mid = Math.floor(last / 2);
-  const ticks = [0, last];
-  if (
-    mid !== 0 &&
-    mid !== last &&
-    [0, last].every((u) => shortDate(pts[u].observedAt) !== shortDate(pts[mid].observedAt) && Math.abs(pts[u].x - pts[mid].x) > 56)
-  )
-    ticks.splice(1, 0, mid);
+  // 날짜 눈금: 기간을 고르게 나눠 4~6개 (기록이 띄엄띄엄해 보이지 않게). 한국 날짜, 같은 날짜는 한 번만
+  const md = (t: number) => {
+    const [, m, dd] = kst(new Date(t).toISOString()).split('-');
+    return `${+m}/${+dd}`;
+  };
+  const n = Math.max(1, Math.min(compact ? 3 : 5, Math.round((t1 - t0) / DAY)));
+  const ticks = [...new Map(Array.from({ length: n + 1 }, (_, i) => t0 + ((t1 - t0) * i) / n).map((t) => [md(t), t])).entries()];
+  // 실제로 가격을 확인한 날마다 작은 점 (하루뿐인 상품에 넣은 가짜 시작점은 제외)
+  const real = new Set<PricePoint>(byDay.values());
+  const dots = pts.filter((_, i) => real.has(data[i]) && i !== pts.length - 1);
 
   const svg = (
     <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
@@ -93,6 +92,7 @@ export function PriceChart({
         <line x1={padL} x2={w - padR} y1={Y(avg)} y2={Y(avg)} className="stroke-gray-300 dark:stroke-gray-600" strokeDasharray="3 4" strokeWidth={1} />
       )}
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
+      {!mini && dots.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={2.6} className="fill-white stroke-blue-600 dark:fill-gray-950 dark:stroke-blue-400" strokeWidth={1.5} />)}
       <circle cx={end.x} cy={end.y} r={mini ? 3.5 : 4.5} className="fill-blue-600 dark:fill-blue-400" />
       {!mini &&
         mn.price !== mx.price &&
@@ -105,16 +105,16 @@ export function PriceChart({
           </text>
         ))}
       {!mini &&
-        ticks.map((k) => (
+        ticks.map(([label, t], i) => (
           <text
-            key={k}
-            x={pts[k].x}
+            key={label}
+            x={X(new Date(t).toISOString())}
             y={h - 5}
-            textAnchor={k === 0 ? 'start' : k === last ? 'end' : 'middle'}
+            textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'}
             fontSize={11}
             className="fill-gray-400"
           >
-            {shortDate(pts[k].observedAt)}
+            {label}
           </text>
         ))}
     </svg>
