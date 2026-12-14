@@ -117,6 +117,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const s = priceStats(p);
   const wd = weekdayInsight(p);
   const ins = priceInsight(p, s);
+  // 가격 옆 판정은 아래 '가격 판단'과 같은 것 하나로 (둘이 다르게 말하지 않게)
+  const badge = ins
+    ? { text: ins.tags[0].text + (ins.vsAvg <= -3 ? ` · 평균보다 ${Math.round(-ins.vsAvg)}%↓` : ''), tone: ins.tags[0].tone }
+    : s.verdict;
   const url = `${site.url}${productPath(p)}`;
   const hasRange = s.count >= 2 && s.high.price > s.low.price;
   // 그래프를 오늘(마지막 확인)까지 이어 그리기 위한 지금 가격
@@ -208,7 +212,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     down: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
     up: 'bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
     flat: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
-  }[s.verdict.tone];
+  }[badge.tone];
   const card = 'rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950';
 
   return (
@@ -256,7 +260,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
           <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="text-[34px] font-bold leading-none tracking-tight tabular-nums">{won(p.currentPrice)}</span>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${verdictCls}`}>{s.verdict.text}</span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${verdictCls}`}>{badge.text}</span>
           </div>
           <p className="mt-1.5 text-xs text-gray-400">
             쿠팡 표시가 · {md(s.checkedAt)} {hm(s.checkedAt)} 확인 · 쿠폰·카드 할인 제외
@@ -464,7 +468,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-blue-800 transition hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200"
       >
         <span className="text-[13px]">
-          {s.verdict.tone === 'down' ? `${s.verdict.text} · ` : ''}쿠팡 현재가{' '}
+          {badge.tone === 'down' ? `${badge.text} · ` : ''}쿠팡 현재가{' '}
           <b className="whitespace-nowrap tabular-nums">{won(p.currentPrice)}</b>
         </span>
         <span className="shrink-0 text-sm font-bold">쿠팡에서 확인 ›</span>

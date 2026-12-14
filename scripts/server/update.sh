@@ -287,7 +287,11 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in ''|\#*) continue ;; esac
   export "${line%%=*}=${line#*=}"
 done < "$ENVF"
-nice -n 19 npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 도구(타입스크립트·테일윈드)는 devDependencies — NODE_ENV=production 이어도 꼭 설치
+# 12/14: 패키지 목록이 그대로면 지난 배포의 node_modules 를 하드링크로 재사용 (npm ci 가 1GB 서버에서 몇 분간 디스크를 잡아 그동안 사이트가 느렸음)
+if [ "$PREBUILT" = 1 ] && [ -d "$BASE/current/node_modules" ] && cmp -s "$BASE/current/package-lock.json" package-lock.json; then
+  cp -al "$BASE/current/node_modules" node_modules && echo "node_modules 재사용"
+fi
+[ -d node_modules ] || nice -n 19 npm ci --include=dev --no-audit --no-fund --prefer-offline  # 빌드 도구(타입스크립트·테일윈드)는 devDependencies — NODE_ENV=production 이어도 꼭 설치
 # 메모리에 맞춰 빌드 힙 크기 (1GB 서버는 스왑을 써서 천천히)
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 HEAP=4096; [ "$MEM_MB" -lt 3000 ] && HEAP=2048

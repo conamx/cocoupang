@@ -56,7 +56,7 @@ export function priceStats(p: Product): PriceStats {
   let verdict: PriceStats['verdict'];
   if (count < 2) verdict = { text: '가격 기록 시작', tone: 'flat' };
   else if (highPrice === lowPrice) verdict = { text: '가격 변동 없음', tone: 'flat' };
-  else if (cur <= lowPrice) verdict = { text: cur < avg && diffPct >= 5 ? `지금 최저가 · 평균보다 ${diffPct}%↓` : '지금 최저가', tone: 'down' };
+  else if (cur <= lowPrice) verdict = { text: '지금 최저가', tone: 'down' };
   else if (cur >= highPrice) verdict = { text: '최근 최고가', tone: 'up' };
   else if (cur < avg) verdict = { text: `평균보다 ${diffPct}% 저렴`, tone: 'down' };
   else if (cur > avg) verdict = { text: `평균보다 ${diffPct}% 비쌈`, tone: 'up' };
@@ -117,7 +117,10 @@ export type Tone = 'down' | 'up' | 'flat';
  * 가격 판단 (기록한 가격만으로): 살 만한지 한 줄 판정 + 평균 대비·최근 추세·가격 범위 안 위치.
  * 가격이 한 번도 안 바뀐 상품은 없음 (판단할 거리가 없음).
  */
-export function priceInsight(p: Product, s: PriceStats): { tags: { text: string; tone: Tone }[]; lines: { text: string; tone: Tone }[] } | undefined {
+export function priceInsight(
+  p: Product,
+  s: PriceStats,
+): { tags: { text: string; tone: Tone }[]; lines: { text: string; tone: Tone }[]; vsAvg: number } | undefined {
   const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
   if (hist.length < 2 || s.high.price === s.low.price || !s.avg) return undefined;
   const cur = p.currentPrice;
@@ -135,13 +138,17 @@ export function priceInsight(p: Product, s: PriceStats): { tags: { text: string;
 
   // 최근 추세: 2주 전 가격과 비교 (기록이 2주가 안 되면 첫 기록과)
   const ago = Date.now() - 14 * DAY;
+  const spanDays = (Date.now() - Date.parse(hist[0].observedAt)) / DAY;
   const longEnough = Date.parse(hist[0].observedAt) <= ago;
   let base = hist[0].price;
   if (longEnough) for (const h of hist) if (Date.parse(h.observedAt) <= ago) base = h.price;
   const since = longEnough ? '2주 전' : `첫 기록(${md(hist[0].observedAt)})`;
   const sinceShort = longEnough ? '2주 전' : `${md(hist[0].observedAt)} 첫 기록`;
   const tr = pct(cur, base);
-  if (tr <= -3) {
+  // 기록이 1주가 안 되면 추세는 말하지 않음 (며칠치로 '추세'라고 하면 과장)
+  if (spanDays < 7) {
+    // 추세 생략
+  } else if (tr <= -3) {
     tags.push({ text: '최근 하락 추세', tone: 'down' });
     lines.push({ text: `${since}보다 ${Math.abs(tr)}% 내렸어요 (${won(base)} → ${won(cur)}).`, tone: 'down' });
   } else if (tr >= 3) {
@@ -152,7 +159,7 @@ export function priceInsight(p: Product, s: PriceStats): { tags: { text: string;
   // 기록한 가격 범위 안 위치
   const range = `${s.low.price.toLocaleString('ko-KR')}~${won(s.high.price)}`;
   if (s.pos <= 33) {
-    tags.push({ text: '저가 구간', tone: 'down' });
+    if (cur > s.low.price) tags.push({ text: '저가 구간', tone: 'down' }); // 최저가면 판정과 겹쳐서 생략
     lines.push({ text: `기록한 가격(${range}) 중 낮은 쪽이에요.`, tone: 'down' });
   } else if (s.pos >= 67) {
     tags.push({ text: '고가 구간', tone: 'up' });
@@ -169,5 +176,5 @@ export function priceInsight(p: Product, s: PriceStats): { tags: { text: string;
           ? { text: '기다려 볼 만해요', tone: 'up' }
           : { text: '보통 가격', tone: 'flat' },
   );
-  return { tags, lines };
+  return { tags, lines, vsAvg };
 }
