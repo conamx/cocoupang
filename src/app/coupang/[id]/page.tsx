@@ -394,7 +394,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <h2 className="text-base font-bold">가격 변동</h2>
             <span className="text-xs text-gray-400">
               {hasRange
-                ? `${md(s.firstAt)}부터 ${s.count}회 기록 · 30일간 ${s.changes30}번 바뀜`
+                ? `${md(s.firstAt)}부터 ${s.days}일째 추적 · 30일간 ${s.changes30}번 바뀜`
                 : s.days > 1
                   ? `${md(s.firstAt)}부터 ${s.days}일째 변동 없음`
                   : `${md(s.firstAt || s.checkedAt)}부터 기록 중`}

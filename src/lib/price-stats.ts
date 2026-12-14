@@ -80,7 +80,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 /**
  * 요일별 평균가 (가격 기록을 날짜별로 펼쳐서 한국 요일로 묶음).
- * 기록이 4주 미만이거나 가격이 3번 미만 바뀌었거나 가장 싼 요일이 평균보다 1% 미만 낮으면이면 없음 (우연을 패턴처럼 보이지 않게).
+ * 기록이 4주 미만이거나 가격이 3번 미만 바뀌었거나 가장 싼 요일이 평균보다 3% 미만 낮으면 없음 (우연을 패턴처럼 보이지 않게).
  */
 export function weekdayInsight(p: Product): { low: string; pct: number; days: number } | undefined {
   const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
@@ -107,6 +107,6 @@ export function weekdayInsight(p: Product): { low: string; pct: number; days: nu
   const lo = avg.indexOf(Math.min(...avg));
   // 가장 비싼 요일은 동률이 많아서 비교 기준은 전체 평균
   const pct = Math.round((1 - (avg[lo] * 7) / avg.reduce((a, b) => a + b, 0)) * 1000) / 10;
-  if (pct < 1) return undefined;
+  if (pct < 3) return undefined; // 3% 미만 차이는 우연과 구분이 안 됨
   return { low: WEEKDAYS[lo], pct, days: last - first + 1 };
 }

@@ -75,11 +75,9 @@ export function PriceChart({
   };
   const n = Math.max(1, Math.min(compact ? 3 : 5, Math.round((t1 - t0) / DAY)));
   const ticks = [...new Map(Array.from({ length: n + 1 }, (_, i) => t0 + ((t1 - t0) * i) / n).map((t) => [md(t), t])).entries()];
-  // 실제로 가격을 확인한 날마다 작은 점 (하루뿐인 상품에 넣은 가짜 시작점은 제외)
-  const real = new Set<PricePoint>(byDay.values());
-  const dots = pts.filter((_, i) => real.has(data[i]) && i !== pts.length - 1);
-  // 가장 쌌던 가격 (가격이 한 번이라도 바뀐 상품만) — 그날들은 빨간 점, 툴팁에 '최저'
+  // 가장 쌌던 가격 (가격이 한 번이라도 바뀐 상품만) — 그 가격으로 내려온 날 빨간 점, 툴팁에 '최저'
   const lowest = mn.price !== mx.price ? mn.price : null;
+  const lows = pts.filter((p, i) => i < pts.length - 1 && p.price === lowest && pts[i - 1]?.price !== lowest);
 
   const svg = (
     <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
@@ -94,15 +92,9 @@ export function PriceChart({
         <line x1={padL} x2={w - padR} y1={Y(avg)} y2={Y(avg)} className="stroke-gray-300 dark:stroke-gray-600" strokeDasharray="3 4" strokeWidth={1} />
       )}
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
+      {/* 점은 최저가로 내려온 날만 (모든 기록에 점을 찍으면 기록 없는 구간이 '안 잰 날'처럼 보였음) */}
       {!mini &&
-        dots.map((p, i) =>
-          // 빨간 점은 최저가로 '내려온 날'만 (같은 최저가가 이어지는 날마다 찍으면 줄줄이 빨갛게 됨)
-          p.price === lowest && pts[pts.indexOf(p) - 1]?.price !== lowest ? (
-            <circle key={i} cx={p.x} cy={p.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />
-          ) : (
-            <circle key={i} cx={p.x} cy={p.y} r={2.6} className="fill-white stroke-blue-600 dark:fill-gray-950 dark:stroke-blue-400" strokeWidth={1.5} />
-          ),
-        )}
+        lows.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />)}
       <circle cx={end.x} cy={end.y} r={mini ? 3.5 : 4.5} className="fill-blue-600 dark:fill-blue-400" />
       {!mini &&
         mn.price !== mx.price &&
