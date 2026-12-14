@@ -1,5 +1,4 @@
 import type { Product } from '@/lib/types';
-import { won } from '@/lib/format';
 
 /**
  * 상품 페이지 가격 요약 (가격 기록 기반, 계산만).
@@ -114,67 +113,20 @@ export function weekdayInsight(p: Product): { low: string; pct: number; days: nu
 
 export type Tone = 'down' | 'up' | 'flat';
 /**
- * 가격 판단 (기록한 가격만으로): 살 만한지 한 줄 판정 + 평균 대비·최근 추세·가격 범위 안 위치.
- * 가격이 한 번도 안 바뀐 상품은 없음 (판단할 거리가 없음).
+ * 가격 옆 한 줄 판정 (기록한 가격만으로) — 최저가가 아니어도 평균보다 싸거나 기록 중 낮은 쪽이면 '살 만한 가격'.
+ * 가격이 한 번도 안 바뀐 상품은 없음 (판단할 거리가 없음 → priceStats 의 verdict 사용).
  */
-export function priceInsight(
-  p: Product,
-  s: PriceStats,
-): { tags: { text: string; tone: Tone }[]; lines: { text: string; tone: Tone }[]; vsAvg: number } | undefined {
-  const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
-  if (hist.length < 2 || s.high.price === s.low.price || !s.avg) return undefined;
+export function priceInsight(p: Product, s: PriceStats): { text: string; tone: Tone; vsAvg: number } | undefined {
+  if (p.history.length < 2 || s.high.price === s.low.price || !s.avg) return undefined;
   const cur = p.currentPrice;
-  const pct = (a: number, b: number) => Math.round(((a - b) / b) * 1000) / 10;
-  const tags: { text: string; tone: Tone }[] = [];
-  const lines: { text: string; tone: Tone }[] = [];
-
-  // 평균 대비
-  const vsAvg = pct(cur, s.avg);
-  lines.push(
-    Math.abs(vsAvg) < 1
-      ? { text: `지금 가격은 기록한 평균 ${won(s.avg)}과 비슷해요.`, tone: 'flat' }
-      : { text: `지금 가격은 기록한 평균 ${won(s.avg)}보다 ${Math.abs(vsAvg)}% ${vsAvg < 0 ? '낮아요' : '높아요'}.`, tone: vsAvg < 0 ? 'down' : 'up' },
-  );
-
-  // 최근 추세: 2주 전 가격과 비교 (기록이 2주가 안 되면 첫 기록과)
-  const ago = Date.now() - 14 * DAY;
-  const spanDays = (Date.now() - Date.parse(hist[0].observedAt)) / DAY;
-  const longEnough = Date.parse(hist[0].observedAt) <= ago;
-  let base = hist[0].price;
-  if (longEnough) for (const h of hist) if (Date.parse(h.observedAt) <= ago) base = h.price;
-  const since = longEnough ? '2주 전' : `첫 기록(${md(hist[0].observedAt)})`;
-  const sinceShort = longEnough ? '2주 전' : `${md(hist[0].observedAt)} 첫 기록`;
-  const tr = pct(cur, base);
-  // 기록이 1주가 안 되면 추세는 말하지 않음 (며칠치로 '추세'라고 하면 과장)
-  if (spanDays < 7) {
-    // 추세 생략
-  } else if (tr <= -3) {
-    tags.push({ text: '최근 하락 추세', tone: 'down' });
-    lines.push({ text: `${since}보다 ${Math.abs(tr)}% 내렸어요 (${won(base)} → ${won(cur)}).`, tone: 'down' });
-  } else if (tr >= 3) {
-    tags.push({ text: '최근 상승 추세', tone: 'up' });
-    lines.push({ text: `${since}보다 ${tr}% 올랐어요 (${won(base)} → ${won(cur)}).`, tone: 'up' });
-  } else lines.push({ text: `${sinceShort}과 거의 같은 가격이에요.`, tone: 'flat' });
-
-  // 기록한 가격 범위 안 위치
-  const range = `${s.low.price.toLocaleString('ko-KR')}~${won(s.high.price)}`;
-  if (s.pos <= 33) {
-    if (cur > s.low.price) tags.push({ text: '저가 구간', tone: 'down' }); // 최저가면 판정과 겹쳐서 생략
-    lines.push({ text: `기록한 가격(${range}) 중 낮은 쪽이에요.`, tone: 'down' });
-  } else if (s.pos >= 67) {
-    tags.push({ text: '고가 구간', tone: 'up' });
-    lines.push({ text: `기록한 가격(${range}) 중 높은 쪽이에요.`, tone: 'up' });
-  } else lines.push({ text: `기록한 가격(${range}) 중 중간쯤이에요.`, tone: 'flat' });
-
-  // 한 줄 판정 — 최저가가 아니어도 평균보다 싸거나 낮은 쪽이면 '살 만한 가격'
-  tags.unshift(
+  const vsAvg = Math.round(((cur - s.avg) / s.avg) * 1000) / 10;
+  const v: { text: string; tone: Tone } =
     cur <= s.low.price
       ? { text: '지금 최저가', tone: 'down' }
       : s.pos <= 35 || vsAvg <= -3
         ? { text: '살 만한 가격', tone: 'down' }
         : s.pos >= 70 && vsAvg >= 3
           ? { text: '기다려 볼 만해요', tone: 'up' }
-          : { text: '보통 가격', tone: 'flat' },
-  );
-  return { tags, lines, vsAvg };
+          : { text: '보통 가격', tone: 'flat' };
+  return { ...v, vsAvg };
 }

@@ -27,11 +27,6 @@ export async function generateStaticParams() {
 
 /** 제목·설명용 상품명: 첫 쉼표 앞, 너무 길면 자름 */
 const DAY = 86_400_000;
-const toneCls = {
-  down: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
-  up: 'bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-300',
-  flat: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
-} as const;
 /** 한국 시각 '21:40' — 날짜만 보이면 하루 지난 가격처럼 보여서 확인 시각까지 */
 const hm = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(11, 16);
 /** 마지막 가격 확인이 며칠 전인지 (0 = 오늘·어제) */
@@ -117,9 +112,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const s = priceStats(p);
   const wd = weekdayInsight(p);
   const ins = priceInsight(p, s);
-  // 가격 옆 판정은 아래 '가격 판단'과 같은 것 하나로 (둘이 다르게 말하지 않게)
   const badge = ins
-    ? { text: ins.tags[0].text + (ins.vsAvg <= -3 ? ` · 평균보다 ${Math.round(-ins.vsAvg)}%↓` : ''), tone: ins.tags[0].tone }
+    ? { text: ins.text + (ins.vsAvg <= -3 ? ` · 평균보다 ${Math.round(-ins.vsAvg)}%↓` : ''), tone: ins.tone }
     : s.verdict;
   const url = `${site.url}${productPath(p)}`;
   const hasRange = s.count >= 2 && s.high.price > s.low.price;
@@ -409,36 +403,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               <PriceChart history={p.history} avg={hasRange ? s.avg : undefined} current={cur} />
             </div>
             <p className="mt-1 text-center text-[11px] text-gray-400">그래프를 누르거나 마우스를 올리면 그날 가격이 보여요</p>
-            {ins && (
-              <div className="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-gray-900">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="mr-1 text-sm font-bold">가격 판단</h3>
-                  {ins.tags.map((t) => (
-                    <span key={t.text} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${toneCls[t.tone]}`}>
-                      {t.text}
-                    </span>
-                  ))}
-                </div>
-                <ul className="mt-2 space-y-1 text-[13px] text-gray-700 dark:text-gray-300">
-                  {ins.lines.map((l) => (
-                    <li key={l.text} className="flex gap-1.5">
-                      <span className={l.tone === 'down' ? 'text-blue-600' : l.tone === 'up' ? 'text-red-500' : 'text-gray-400'}>
-                        {l.tone === 'down' ? '↘' : l.tone === 'up' ? '↗' : '→'}
-                      </span>
-                      {l.text}
-                    </li>
-                  ))}
-                  {wd && (
-                    <li className="flex gap-1.5">
-                      <span className="text-gray-400">→</span>
-                      <span>
-                        기록한 {wd.days}일 동안 <b>{wd.low}요일</b>이 평균 {wd.pct}% 가장 쌌어요.
-                      </span>
-                    </li>
-                  )}
-                </ul>
-                <p className="mt-2 text-[11px] text-gray-400">기록한 가격 기준이며, 앞으로의 가격 예측은 아니에요.</p>
-              </div>
+            {wd && (
+              <p className="mt-2 text-[13px] text-gray-600 dark:text-gray-400">
+                기록한 {wd.days}일 동안 <b>{wd.low}요일</b> 평균 가격이 가장 낮았어요 (전체 평균보다 {wd.pct}% 낮음).
+              </p>
             )}
             <details className="mt-3 border-t border-gray-100 pt-3 text-sm dark:border-gray-800">
               <summary className="cursor-pointer text-[13px] font-semibold text-gray-500">날짜별 가격</summary>
