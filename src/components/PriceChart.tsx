@@ -96,7 +96,8 @@ export function PriceChart({
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
       {!mini &&
         dots.map((p, i) =>
-          p.price === lowest ? (
+          // 빨간 점은 최저가로 '내려온 날'만 (같은 최저가가 이어지는 날마다 찍으면 줄줄이 빨갛게 됨)
+          p.price === lowest && pts[pts.indexOf(p) - 1]?.price !== lowest ? (
             <circle key={i} cx={p.x} cy={p.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />
           ) : (
             <circle key={i} cx={p.x} cy={p.y} r={2.6} className="fill-white stroke-blue-600 dark:fill-gray-950 dark:stroke-blue-400" strokeWidth={1.5} />

@@ -27,6 +27,8 @@ export async function generateStaticParams() {
 
 /** 제목·설명용 상품명: 첫 쉼표 앞, 너무 길면 자름 */
 const DAY = 86_400_000;
+/** 한국 시각 '21:40' — 날짜만 보이면 하루 지난 가격처럼 보여서 확인 시각까지 */
+const hm = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(11, 16);
 /** 마지막 가격 확인이 며칠 전인지 (0 = 오늘·어제) */
 const staleDays = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
 
@@ -251,7 +253,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${verdictCls}`}>{s.verdict.text}</span>
           </div>
           <p className="mt-1.5 text-xs text-gray-400">
-            쿠팡 표시가 · {md(s.checkedAt)} 기준 · 쿠폰·카드 할인 제외
+            쿠팡 표시가 · {md(s.checkedAt)} {hm(s.checkedAt)} 확인 · 쿠폰·카드 할인 제외
             {unit && (
               <span className="ml-1.5 font-semibold text-gray-500 dark:text-gray-300">
                 · {unit.label} {won(unit.price)}

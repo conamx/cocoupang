@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db, schema } from '@/db/client';
 import { fetchBestCategory, fetchGoldbox, hasCoupangKeys, searchProducts, type CoupangItem } from '@/lib/coupang';
-import { coupangCategories, etcCategory } from '@/lib/site';
+import { coupangCategories, etcCategory, site } from '@/lib/site';
 import { searchKeywords } from './keywords';
 import { upsertProducts } from './upsert';
 import { submitIndexNow } from './indexnow';
@@ -232,6 +232,38 @@ function keywordsForThisHour(perRun: number) {
   );
 }
 
+/**
+ * 12/14: 사이트에서 사람이 검색했는데 수집 검색어 목록에 없는 말 → 쿠팡에서 한 번 검색해 상품을 들여옴
+ * (라탄 바구니·이불 수납함처럼 찾는 사람은 있는데 상품이 없던 말). 같은 말은 다시 검색하지 않음.
+ * 사이트 검색어는 서버가 /api/crawl-stats 에 7일치를 모아 둠.
+ */
+async function siteSearchTerms(max = Number(process.env.SITE_TERMS_PER_RUN ?? 3)): Promise<string[]> {
+  if (max <= 0) return [];
+  let counts: Record<string, number> = {};
+  try {
+    const r = await fetch(`${site.url}/api/crawl-stats`, { signal: AbortSignal.timeout(15_000) });
+    counts = ((await r.json()) as Record<string, Record<string, number>>)['사이트 검색어(7일, 많은 순)'] ?? {};
+  } catch {
+    return [];
+  }
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, '');
+  const known = new Set(searchKeywords.map((k) => norm(k.keyword)));
+  const r = (await db().execute(sql`SELECT value FROM sync_state WHERE key = 'site_terms_done'`)) as unknown as { value: string }[];
+  const done = new Set<string>(JSON.parse(r[0]?.value ?? '[]'));
+  // 상품번호·숫자만 친 것은 빼고, 많이 검색한 순 (crawl-stats 가 이미 많은 순)
+  const pick = Object.keys(counts)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && t.length <= 30 && !/^\d+$/.test(t) && !known.has(norm(t)) && !done.has(norm(t)))
+    .slice(0, max);
+  if (pick.length) {
+    const next = JSON.stringify([...done, ...pick.map(norm)].slice(-1000));
+    await db().execute(sql`
+      INSERT INTO sync_state (key, value, updated_at) VALUES ('site_terms_done', ${next}::text, now())
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`);
+  }
+  return pick;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -393,6 +425,12 @@ export async function syncCoupangSearch(
   if (!hasCoupangKeys()) return { ...result, skipped: '쿠팡 파트너스 키 미설정' };
   const cd = await cooldownUntil();
   if (cd) return { ...result, skipped: `호출 제한 휴식 중 (${cd.toISOString()} 까지)` };
+  // 사이트 검색어는 카테고리를 모르므로 쿠팡이 알려 주는 카테고리로 (etc 이면 기타)
+  const siteKw = new Set(await siteSearchTerms().catch(() => [] as string[]));
+  for (const t of siteKw) {
+    ks.push({ keyword: t, categoryId: etcCategory.id });
+    result.keywords.push(`${t}(사이트 검색어)`);
+  }
 
   // 지금 골드박스인 상품 — 쿠팡 검색 API 는 맞는 상품이 없을 때 골드박스 추천을 대신 돌려주는 경우가 있어서 거르는 데 씀
   const goldbox = new Set(
@@ -411,7 +449,8 @@ export async function syncCoupangSearch(
       } else {
         seen.push(...items.map((it) => ({ ...it, from: 'search' })));
         for (const it of items) {
-          if (!rows.has(it.productId)) rows.set(it.productId, { ...it, rank: undefined, source: 'search', categoryId: k.categoryId, categoryLabel: labelOf(k.categoryId) });
+          const c = siteKw.has(k.keyword) ? matchCategory(it.categoryName) : { id: k.categoryId, label: labelOf(k.categoryId) };
+          if (!rows.has(it.productId)) rows.set(it.productId, { ...it, rank: undefined, source: 'search', categoryId: c.id, categoryLabel: c.label });
           tags.set(k.keyword, [...(tags.get(k.keyword) ?? []), it.productId]);
         }
       }
@@ -452,7 +491,9 @@ export async function syncCoupangSearch(
   );
   const intake = cov.ratio >= minCov;
   (result as { intake?: string }).intake = `${intake ? '새 상품 받음' : '새 상품 멈춤(있는 상품 먼저)'} · 확인 ${Math.round(cov.ratio * 100)}%`;
-  const candidates = [...rows.values()].filter((x) => !manual.has(x.productId) && (intake || existing.has(x.productId)));
+  // 사람이 사이트에서 찾은 말로 나온 상품은 확인 비율과 상관없이 받음 (찾는 사람이 있는 상품)
+  const wanted = new Set([...tags].filter(([kw]) => siteKw.has(kw)).flatMap(([, ids]) => ids));
+  const candidates = [...rows.values()].filter((x) => !manual.has(x.productId) && (intake || existing.has(x.productId) || wanted.has(x.productId)));
   const { price: all } = await splitByVendor(candidates);
   result.collected = rows.size;
   if (rows.size === 0) return result;
@@ -487,7 +528,7 @@ export async function syncCoupangSearch(
   } catch (e) {
     result.errors.push(`search_terms: ${(e as Error).message}`);
   }
-  (result as CoupangSyncResult).indexnow = await notifyIndexNow(all.map((x) => x.productId), [...tags.keys()]);
+  (result as CoupangSyncResult).indexnow = await notifyIndexNow(all.map((x) => x.productId), [...tags.keys()].filter((k) => !siteKw.has(k))); // 사이트 검색어는 품목 페이지가 없음
   return result;
 }
 
