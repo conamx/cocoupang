@@ -27,7 +27,23 @@ const atLowest = (p: Product) => p.highestPrice > p.lowestPrice && p.currentPric
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 // 검색어 단어가 상품명에 몇 개 들어 있나 (라이젠 CPU 페이지에 인텔 i7, SSD 2TB 페이지에 512GB 가 최저가로 뜨던 문제)
-const matchScore = (name: string, words: string[]) => words.filter((w) => norm(name).includes(w)).length;
+// 숫자가 든 단어(모델명·용량: 4060, 2tb)는 10배 — 12/15 'RTX 4060' 페이지 맨 앞에 'RTX 3050 그래픽카드'가 나왔음 ('그래픽카드'만 맞아도 같은 점수)
+const matchScore = (name: string, words: string[]) =>
+  words.reduce((n, w) => n + (norm(name).includes(w) ? (/\d/.test(w) ? 10 : 1) : 0), 0);
+
+/**
+ * 검색어와 맞는 상품 / 쿠팡 검색에 같이 나온 다른 상품으로 나눔 (각 묶음 안 순서는 그대로).
+ * 모델명·용량(숫자 든 단어)이 있으면 그것이 전부 들어간 상품, 없으면 단어가 가장 많이 들어간 상품이 '맞는 상품'.
+ */
+function splitByMatch(products: Product[], keyword: string) {
+  const words = keyword.split(/\s+/).map(norm).filter(Boolean);
+  const model = words.filter((w) => /\d/.test(w));
+  const best = Math.max(0, ...products.map((p) => matchScore(p.name, words)));
+  const hit = (p: Product) => (model.length ? model.every((w) => norm(p.name).includes(w)) : matchScore(p.name, words) === best);
+  const main = products.filter(hit);
+  // 맞는 상품이 하나도 없으면(이름 표기가 전혀 다를 때) 원래대로 전부
+  return main.length ? { main, other: products.filter((p) => !hit(p)) } : { main: products, other: [] as Product[] };
+}
 
 function summarize(products: Product[], keyword = '') {
   // 1) 검색어 단어가 가장 많이 들어간 상품만 2) 그중 중앙값의 30% 미만은 액세서리·소모품으로 보고 '가장 싼 가격'에서 뺌
@@ -47,7 +63,8 @@ function summarize(products: Product[], keyword = '') {
 export async function generateMetadata({ params }: { params: Promise<{ kw: string }> }): Promise<Metadata> {
   const k = findKeyword((await params).kw);
   if (!k) return {};
-  const products = await getKeywordProducts(k.keyword);
+  const all = await getKeywordProducts(k.keyword, 120);
+  const { main: products } = splitByMatch(all, k.keyword);
   const s = summarize(products, k.keyword);
   const title = `${k.keyword} 최저가 · 쿠팡 가격변동 비교`;
   const description = products.length
@@ -58,7 +75,7 @@ export async function generateMetadata({ params }: { params: Promise<{ kw: strin
     description,
     alternates: { canonical: keywordPath(k.keyword) },
     // 상품이 너무 적으면 빈 페이지로 보이지 않게 검색 노출 제외
-    ...(products.length < KEYWORD_MIN_PRODUCTS ? { robots: { index: false, follow: true } } : {}),
+    ...(all.length < KEYWORD_MIN_PRODUCTS ? { robots: { index: false, follow: true } } : {}),
     openGraph: { title, description, url: `${site.url}${keywordPath(k.keyword)}`, images: products[0] ? [products[0].image] : undefined },
   };
 }
@@ -66,7 +83,9 @@ export async function generateMetadata({ params }: { params: Promise<{ kw: strin
 export default async function KeywordPage({ params }: { params: Promise<{ kw: string }> }) {
   const k = findKeyword((await params).kw);
   if (!k) notFound();
-  const [products, counts] = await Promise.all([getKeywordProducts(k.keyword), getKeywordCounts()]);
+  const [all, counts] = await Promise.all([getKeywordProducts(k.keyword, 120), getKeywordCounts()]);
+  const { main, other } = splitByMatch(all, k.keyword);
+  const products = main.slice(0, 40);
   const s = summarize(products, k.keyword);
   const url = `${site.url}${keywordPath(k.keyword)}`;
   // 같은 카테고리의 다른 품목 (상품이 충분히 모인 것만)
@@ -183,6 +202,16 @@ export default async function KeywordPage({ params }: { params: Promise<{ kw: st
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
+          {other.length > 0 && (
+            <section className="mt-10">
+              <h2 className="mb-3 text-base font-bold">쿠팡 검색에 같이 나온 다른 상품</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                {other.slice(0, 20).map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            </section>
+          )}
         </>
       ) : (
         <p className="py-16 text-center text-sm text-gray-400">{k.keyword} 상품 가격을 모으는 중이에요. 하루 안에 채워집니다.</p>
