@@ -70,6 +70,20 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 12/15: 네이버 블로그 상단 시세판 (claude/blog-header 브랜치 — 사이트 코드와 별개, main 에 합치지 않음)
+#        브랜치에 새 커밋이 오면 받아서 그 안의 install.sh 실행. 실패하면 1시간 뒤 다시 (Caddy 를 5분마다 건드리지 않게)
+BH=$(git ls-remote "$REPO" refs/heads/claude/blog-header 2>/dev/null | cut -f1 || true)
+if [ -n "$BH" ] && [ "$BH" != "$(cat "$SDIR/blog-header.sha" 2>/dev/null)" ] && [ -z "$(find "$SDIR/blog-header.fail" -mmin -60 2>/dev/null)" ]; then
+  BT=$(mktemp -d)
+  if git clone -q --depth 1 -b claude/blog-header "$REPO" "$BT/r"; then
+    if { date '+%m-%d %H:%M'; bash "$BT/r/scripts/blog-header/install.sh"; } > "$SDIR/blog-header.txt" 2>&1; then
+      echo "$BH" > "$SDIR/blog-header.sha"; rm -f "$SDIR/blog-header.fail"; echo "블로그 시세판 설치 완료"
+    else
+      touch "$SDIR/blog-header.fail"; echo "설치 실패 (1시간 뒤 다시)" >> "$SDIR/blog-header.txt"; echo "블로그 시세판 설치 실패"
+    fi
+  fi
+  rm -rf "$BT"
+fi
 # 봇 방문 요약 (20분마다, 사이트의 /api/crawl-stats 로 보임 — 방문 수·응답 코드·주소만, IP 같은 개인정보 없음)
 # 12/4: 접속 기록 파일이 100MB 마다 넘어가서 요약이 1~2시간치만 보였음 → 네이버·구글 방문만 따로 7일치 쌓아 둠
 #       (네이버 '수집 요청'을 넣은 뒤 실제로 홈을 가져갔는지, 무슨 응답을 받았는지 날짜별로 확인하려고)
@@ -81,7 +95,9 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   # 12/13: DB 를 이 서버로 옮길지 정하려고 메모리·디스크 여유 (crawl-stats 의 "서버 자원")
   # 12/15: 디스크가 하루에 9.6G → 15G 로 늘어 어디가 크는지 (페이지 저장본 .next·DB·로그·지난 배포)
   { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
-    nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null; } > "$SDIR/server-res.txt" 2>&1 || true
+    nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null
+    echo "블로그 시세판:"; tail -4 "$SDIR/blog-header.txt" 2>/dev/null; ls -l --time-style=+%m-%d_%H:%M /var/lib/blog-header/*/ticker.png 2>/dev/null
+    journalctl -u blog-header -n 3 --no-pager -o cat 2>/dev/null; } > "$SDIR/server-res.txt" 2>&1 || true
   {
     # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
     PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)
