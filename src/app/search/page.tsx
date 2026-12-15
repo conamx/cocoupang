@@ -85,12 +85,12 @@ export default async function SearchPage({
           type="search"
           name="q"
           defaultValue={q}
-          placeholder="상품 검색 (예: 계란, 생수)"
+          placeholder="상품 이름 또는 쿠팡 상품 링크"
           className="w-full rounded-full border border-gray-300 bg-white px-5 py-3 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900"
         />
       </form>
 
-      {!q && <p className="py-16 text-center text-sm text-gray-400">검색어를 입력하세요.</p>}
+      {!q && <p className="py-16 text-center text-sm text-gray-400">상품 이름이나 쿠팡 상품 링크를 넣어 보세요.</p>}
       {pid && (
         <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
           이 상품은 아직 가격을 기록하지 않았어요. 상품 이름으로 검색하면 비슷한 상품의 가격 기록을 볼 수 있어요.

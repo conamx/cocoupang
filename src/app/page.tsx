@@ -35,7 +35,7 @@ const homeFaq = [
   },
   {
     q: '쿠팡 가격 변동은 어떻게 확인하나요?',
-    a: '상품을 검색하거나 카테고리에서 고른 뒤 상품 페이지를 열면 날짜별 가격 변동 그래프와 가격표가 나옵니다. 가격은 매일 확인하고, 바뀔 때마다 기록합니다.',
+    a: '쿠팡에서 보던 상품의 링크를 위 검색창에 그대로 붙여넣으면 그 상품의 날짜별 가격 변동 그래프로 바로 이동합니다. 상품 이름으로 검색하거나 카테고리에서 골라도 됩니다. 가격은 매일 확인하고, 바뀔 때마다 기록합니다.',
   },
   {
     q: '쿠팡 역대가(역대 최저가)는 무엇을 기준으로 하나요?',
@@ -97,7 +97,7 @@ export default async function HomePage() {
             <input
               type="search"
               name="q"
-              placeholder="상품 검색 (예: 계란, 생수)"
+              placeholder="상품 이름 또는 쿠팡 상품 링크를 붙여넣으세요"
               aria-label="쿠팡 상품 가격 기록 검색"
               className="w-full rounded-full border border-gray-300 bg-white px-5 py-3 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900"
             />
@@ -132,8 +132,8 @@ export default async function HomePage() {
         <h2 className="text-lg font-bold">쿠팡 가격, 기록해 두면 보입니다</h2>
         <p className="mt-2 text-[14px] leading-relaxed text-gray-600 dark:text-gray-400">
           쿠팡 가격은 할인 쿠폰과 재고에 따라 하루에도 여러 번 바뀝니다. 셰어인포는 쿠팡 상품 가격을 날짜별로 기록해 두는
-          쿠팡 가격변동 사이트입니다. 지금 가격을 역대 최저가·평균 가격과 비교해 보여드려요. 사고 싶은 상품이 지금 싼 편인지,
-          조금 기다리는 게 나은지 그래프로 확인해 보세요.
+          쿠팡 가격변동 사이트입니다. 지금 가격을 역대 최저가·평균 가격과 비교해 보여주고, 쿠팡 상품 링크를 붙여넣으면 그 상품의
+          가격 변동 그래프로 바로 이동합니다. 사고 싶은 상품이 지금 싼 편인지, 조금 기다리는 게 나은지 확인해 보세요.
         </p>
         <h2 className="mt-6 text-lg font-bold">자주 묻는 질문</h2>
         <div className="mt-2 divide-y divide-gray-100 dark:divide-gray-800">
