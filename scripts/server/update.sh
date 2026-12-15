@@ -79,7 +79,9 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
     | grep -iE "error|timeout|econn|fail|unhandled" | tail -n 30 \
     | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g; s/^(\S+) \S+ \S+: /\1 /' | cut -c1-300 > "$SDIR/app-errors.txt" || true
   # 12/13: DB 를 이 서버로 옮길지 정하려고 메모리·디스크 여유 (crawl-stats 의 "서버 자원")
-  { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6; } > "$SDIR/server-res.txt" 2>&1 || true
+  # 12/15: 디스크가 하루에 9.6G → 15G 로 늘어 어디가 크는지 (페이지 저장본 .next·DB·로그·지난 배포)
+  { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
+    nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null; } > "$SDIR/server-res.txt" 2>&1 || true
   {
     # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
     PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)

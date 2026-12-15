@@ -72,6 +72,21 @@ jobs:
             echo "DB: 오라클 서버"
           fi
           npx tsx scripts/sync.ts $JOB
+      # 12/15: 예약 백업(03:23)이 12/14 밤에 아예 안 돌았음 (GitHub 예약 실행은 가끔 빠짐) → 26시간 넘게 성공한 백업이 없으면 여기서 실행
+      - name: 빠진 백업 실행
+        if: env.JOB == 'loop'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          LAST=$(gh api "repos/$R/actions/workflows/backup.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+          BUSY=$(gh api "repos/$R/actions/workflows/backup.yml/runs?status=in_progress&per_page=1" --jq '.total_count')
+          if [ "$BUSY" = 0 ] && { [ -z "$LAST" ] || [ $(( $(date +%s) - $(date -d "$LAST" +%s) )) -gt 93600 ]; }; then
+            gh api -X POST "repos/$R/actions/workflows/backup.yml/dispatches" -f ref=main && echo "백업 실행 (마지막 성공: ${LAST:-없음})"
+          else
+            echo "백업 정상 (마지막 성공: $LAST)"
+          fi
       - name: 다음 이어달리기 실행
         if: success() && env.JOB == 'loop' && steps.guard.outputs.skip != '1'
         env:
