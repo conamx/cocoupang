@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { getKeywordCounts, search } from '@/lib/data';
+import { redirect } from 'next/navigation';
+import { getKeywordCounts, getProduct, getRedirect, search } from '@/lib/data';
+import { productPath } from '@/lib/product-url';
 import { ProductCard } from '@/components/ProductCard';
 import { KEYWORD_MIN_PRODUCTS, keywordPath } from '@/lib/keyword-url';
 import { searchKeywords } from '@/lib/sync/keywords';
@@ -41,6 +43,15 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string; sort?: string }>;
 }) {
   const { q = '', sort = '' } = await searchParams;
+  // 쿠팡 상품 링크나 상품번호를 붙여넣으면 그 상품 가격 기록으로 바로 ('쿠팡 가격변동 사이트'로 들어온 사람은 보던 상품이 있음)
+  // shortcut: 공유용 짧은 링크(link.coupang.com/a/…)는 상품번호가 안 보여서 못 찾음 — 많이 들어오면 서버에서 한 번 따라가 풀기
+  const pid = q.match(/coupang\.com\/vp\/products\/(\d+)/)?.[1] ?? (/^\d{6,}$/.test(q.trim()) ? q.trim() : undefined);
+  if (pid) {
+    const p = await getProduct(pid);
+    if (p) redirect(encodeURI(productPath(p))); // Location 헤더에 한글을 그대로 못 넣음
+    const to = await getRedirect(pid);
+    if (to) redirect(encodeURI(to));
+  }
   const [{ products, related, posts }, counts] = await Promise.all([search(q), getKeywordCounts()]);
   const s = SORTS.find((x) => x.id === sort) ?? SORTS[0];
   const shown = s.apply(products).slice(0, SHOW);
@@ -74,12 +85,17 @@ export default async function SearchPage({
           type="search"
           name="q"
           defaultValue={q}
-          placeholder="상품·정보 검색 (예: 계란, 생수)"
+          placeholder="상품 이름 또는 쿠팡 상품 링크"
           className="w-full rounded-full border border-gray-300 bg-white px-5 py-3 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900"
         />
       </form>
 
-      {!q && <p className="py-16 text-center text-sm text-gray-400">검색어를 입력하세요.</p>}
+      {!q && <p className="py-16 text-center text-sm text-gray-400">상품 이름이나 쿠팡 상품 링크를 넣어 보세요.</p>}
+      {pid && (
+        <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+          이 상품은 아직 가격을 기록하지 않았어요. 상품 이름으로 검색하면 비슷한 상품의 가격 기록을 볼 수 있어요.
+        </p>
+      )}
 
       {kws.length > 0 && (
         <section className="mb-5">

@@ -92,6 +92,15 @@ export default async function HomePage() {
           <p className="mt-1 text-[13px] text-gray-500">
             쿠팡 상품 {total.toLocaleString('ko-KR')}개의 가격을 매일 기록해 지금 가격이 싼지 비싼지 비교해 드려요.
           </p>
+          <form action="/search" className="mt-3">
+            <input
+              type="search"
+              name="q"
+              placeholder="상품 이름 또는 쿠팡 상품 링크를 붙여넣으세요"
+              aria-label="쿠팡 상품 가격 기록 검색"
+              className="w-full rounded-full border border-gray-300 bg-white px-5 py-3 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900"
+            />
+          </form>
         </div>
         <CategoryChips />
       </div>
