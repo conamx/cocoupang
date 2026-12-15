@@ -97,7 +97,7 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
     nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null
     echo "블로그 시세판:"; tail -4 "$SDIR/blog-header.txt" 2>/dev/null; ls -l --time-style=+%m-%d_%H:%M /var/lib/blog-header/*/ticker.png 2>/dev/null
-    journalctl -u blog-header -n 3 --no-pager -o cat 2>/dev/null; } > "$SDIR/server-res.txt" 2>&1 || true
+    journalctl -u blog-header -n 12 --no-pager -o cat 2>/dev/null | grep -v "^blog-header.service\|^Failed to start\|^Starting\|^Finished" | tail -4; } > "$SDIR/server-res.txt" 2>&1 || true
   {
     # 방금 넘어간 기록 파일(30분 안)도 함께 읽어 넘어가는 사이에 빠지는 방문이 없게
     PREV=$(ls -1t /var/log/caddy/access-*.log* 2>/dev/null | head -1 || true)
