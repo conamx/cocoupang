@@ -1,0 +1,90 @@
+{
+  "id": "blog1",
+  "palette": "navy",
+  "name": "블로그 이름",
+  "eyebrow": "매일 경제 브리핑",
+  "headline": [
+    "복잡한 숫자와 시장 흐름,",
+    "{매일 3분}으로 요약해요"
+  ],
+  "desc": "국내외 증시·환율·금리부터 핵심 경제 이슈까지 한눈에",
+  "chips": [
+    "오늘의 장 정리",
+    "경제 이슈",
+    "금리·환율"
+  ],
+  "baseRate": {
+    "label": "한국은행 기준금리",
+    "value": "연 2.50%",
+    "note": "2026.11 기준"
+  },
+  "banner": {
+    "eyebrow": "DAILY BRIEF",
+    "title": "아래 시세판은 자동으로 갱신돼요",
+    "sub": "코스피·코스닥·나스닥·S&P500"
+  },
+  "menus": [
+    {
+      "tag": "DAILY",
+      "title": "오늘의 장 정리",
+      "sub": "코스피·코스닥 마감",
+      "url": "https://blog.naver.com/아이디?categoryNo=1"
+    },
+    {
+      "tag": "ISSUE",
+      "title": "경제 이슈",
+      "sub": "오늘 가장 큰 뉴스",
+      "url": "https://blog.naver.com/아이디?categoryNo=2"
+    },
+    {
+      "tag": "RATE",
+      "title": "금리·환율",
+      "sub": "달러·금리 흐름",
+      "url": "https://blog.naver.com/아이디?categoryNo=3"
+    },
+    {
+      "tag": "STOCK",
+      "title": "종목 분석",
+      "sub": "수급·지표 정리",
+      "url": "https://blog.naver.com/아이디?categoryNo=4"
+    },
+    {
+      "tag": "GUIDE",
+      "title": "생활 경제",
+      "sub": "세금·대출·연금",
+      "url": "https://blog.naver.com/아이디?categoryNo=5"
+    }
+  ],
+  "ticker": {
+    "title": "실시간 시세",
+    "symbols": [
+      [
+        "^KS11",
+        "코스피",
+        2
+      ],
+      [
+        "^KQ11",
+        "코스닥",
+        2
+      ],
+      [
+        "^IXIC",
+        "나스닥",
+        2
+      ],
+      [
+        "^GSPC",
+        "S&P500",
+        2
+      ]
+    ]
+  },
+  "publicBase": "https://shareinfo.co.kr/blog-header/blog1",
+  "linkCard": {
+    "tag": "MORE",
+    "title": "추천 정보 모음",
+    "sub": "shareinfo.co.kr",
+    "url": "https://shareinfo.co.kr"
+  }
+}

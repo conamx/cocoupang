@@ -1,0 +1,11 @@
+{
+  "name": "blog-header",
+  "version": "1.0.0",
+  "description": "네이버 블로그 상단(타이틀·메뉴 카드·시세 위젯) 이미지 생성기",
+  "private": true,
+  "scripts": {
+    "render": "node src/render.js",
+    "render:mock": "node src/render.js --mock"
+  },
+  "dependencies": { "playwright": "^1.47.0" }
+}
