@@ -21,13 +21,25 @@ def font(w, px):
     return ImageFont.truetype(os.path.join(ROOT, "fonts", "ttf", f"Pretendard-{w}.ttf"), int(round(px * S)))
 
 
+# 12/16: Yahoo 가 오라클 서버 IP 를 429(요청 과다)로 막아서 네이버 증권으로 바꿈. config 의 기호(^KS11 등)는 그대로 두고 여기서 바꿔 읽음
+NAVER = {"^KS11": "KOSPI", "^KQ11": "KOSDAQ", "^IXIC": ".IXIC", "^GSPC": ".INX"}
+
+
 def fetch(sym):
-    url = "https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=1d" % urllib.parse.quote(sym)
+    code = NAVER.get(sym, sym)
+    if code.startswith("."):  # 해외 지수
+        url = "https://api.stock.naver.com/index/%s/basic" % urllib.parse.quote(code)
+    else:
+        url = "https://m.stock.naver.com/api/index/%s/basic" % urllib.parse.quote(code)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as r:
-        m = json.load(r)["chart"]["result"][0]["meta"]
-    price, prev = m.get("regularMarketPrice"), m.get("chartPreviousClose", m.get("previousClose"))
-    if not isinstance(price, (int, float)) or not isinstance(prev, (int, float)) or prev == 0:
+        m = json.load(r)
+    try:
+        price = float(str(m["closePrice"]).replace(",", ""))
+        prev = price - float(str(m["compareToPreviousClosePrice"]).replace(",", ""))
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("%s: 값을 읽지 못했어요" % sym)
+    if prev <= 0:
         raise ValueError("%s: 값을 읽지 못했어요" % sym)
     return price, prev
 

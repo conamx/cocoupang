@@ -7,7 +7,7 @@
 ```
 [Oracle 서버]
   systemd 타이머(10분마다) → /opt/blog-header/ticker.py
-     Yahoo Finance 에서 코스피·코스닥·나스닥·S&P500 → Pillow 로 PNG 그리기 (Chromium 안 씀, 메모리 수십 MB)
+     네이버 증권에서 코스피·코스닥·나스닥·S&P500 → Pillow 로 PNG 그리기 (Chromium 안 씀, 메모리 수십 MB)
      → /var/lib/blog-header/blog1/ticker.png , blog2/ticker.png
   Caddy: https://shareinfo.co.kr/blog-header/…  →  위 폴더의 파일을 그대로 내보냄
 
@@ -51,7 +51,7 @@ sudo rm -rf /opt/blog-header /var/lib/blog-header /etc/systemd/system/blog-heade
 ```
 
 ## 알아둘 점
-- 시세는 Yahoo Finance 값이라 한국 지수는 지연·오차가 있을 수 있습니다. 투자 판단용이 아닙니다.
+- 시세는 네이버 증권 값입니다 (12/16 Yahoo 가 서버 IP 를 막아서 바꿈). 투자 판단용이 아닙니다.
 - 나스닥·S&P500 은 한국 시간 낮에는 전날 종가가 나옵니다.
 - 가져오기에 실패하면 이전 이미지를 그대로 둡니다(깨진 이미지가 뜨지 않음).
 - 이미지 주소가 `shareinfo.co.kr` 이라서, 그 도메인이 느려지거나 내려가면 블로그 위젯도 비어 보입니다.
