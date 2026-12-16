@@ -341,6 +341,12 @@ done
 N=$(curl -s --max-time 120 http://127.0.0.1:3000/sitemap.xml | grep -c '<loc>' || true)
 echo "미리 채우기 완료 (사이트맵 묶음 ${N}개)"
 
-# 예전 릴리스는 최근 2개만 남김
-ls -1dt "$BASE"/releases/*/ | tail -n +3 | xargs -r rm -rf
+# 12/16: 새 버전이 응답하면 지금 쓰는 릴리스만 남김 — 지난 릴리스에 페이지 저장본이 최대 10G 쌓여 디스크를 차지했음.
+#        새 버전이 응답하지 않으면 되돌릴 수 있게 예전처럼 최근 2개를 남김
+LIVE=$(readlink -f "$BASE/current")
+if curl -fsS -o /dev/null --max-time 30 http://127.0.0.1:3000/robots.txt; then
+  for d in "$BASE"/releases/*/; do [ "$(readlink -f "$d")" = "$LIVE" ] || rm -rf "$d"; done
+else
+  ls -1dt "$BASE"/releases/*/ | tail -n +3 | xargs -r rm -rf
+fi
 echo "배포 완료: $NEW"
