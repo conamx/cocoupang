@@ -78,7 +78,8 @@
         "S&P500",
         2
       ]
-    ]
+    ],
+    "wide": true
   },
   "publicBase": "https://shareinfo.co.kr/blog-header/blog2",
   "linkCard": {
