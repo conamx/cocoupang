@@ -86,45 +86,35 @@ def draw_ticker(cfg, rows, stamp):
     return img.resize((340, H * 2), Image.LANCZOS), H
 
 
-def draw_wide(cfg, rows, stamp):
-    """12/17: 타이틀 아래 가로 한 줄 시세 띠 (신문 느낌: 위 굵은 줄·아래 가는 줄, 빨간 라벨). 가로 860px"""
-    P = PAL[cfg["palette"]]
-    W, H = 860, 48
-    img = Image.new("RGBA", (W * S, H * S), (255, 255, 255, 255))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W * S, 3 * S], fill="#111111")
-    d.rectangle([0, (H - 1) * S, W * S, H * S], fill="#111111")
-    cy = (H / 2 + 1.5) * S
-    lf = font("ExtraBold", 12.5)
-    lw = d.textlength("실시간 시세", font=lf)
-    d.rectangle([0, cy - 12 * S, lw + 20 * S, cy + 12 * S], fill=P["acc"])
-    d.text((10 * S, cy), "실시간 시세", font=lf, fill="#ffffff", anchor="lm")
-    tf = font("Medium", 11.5)
-    stxt = stamp + " 기준"
-    d.text(((W - 4) * S, cy), stxt, font=tf, fill="#777777", anchor="rm")
-    x0, x1 = lw + 20 * S + 22 * S, (W - 4) * S - d.textlength(stxt, font=tf) - 22 * S
-    for k in (1, .92, .84, .76):  # 값이 길어 칸끼리 붙으면 글자를 조금씩 줄임
-        nf, pf, cf = font("Bold", 12.5 * k), font("ExtraBold", 14 * k), font("Bold", 12 * k)
-        items = []
-        for q in rows:
-            up = q["pct"] >= 0
-            parts = [(q["name"], nf, "#555555", 8 * k), ("{:,.{d}f}".format(q["price"], d=q["dec"]), pf, "#111111", 7 * k),
-                     (("▲ " if up else "▼ ") + "{:.2f}%".format(abs(q["pct"])), cf, P["up"] if up else P["down"], 0)]
-            items.append((parts, sum(d.textlength(t, font=f) + g * S for t, f, _, g in parts)))
-        gap = (x1 - x0 - sum(w for _, w in items)) / max(len(items) - 1, 1)
-        if gap >= 20 * S:
-            break
-    x = x0
-    for i, (parts, w) in enumerate(items):
-        if i:
-            d.line([(x - gap / 2, cy - 10 * S), (x - gap / 2, cy + 10 * S)], fill="#d9d4cc", width=S)
-        xx = x
-        for t, f, col, g in parts:
-            d.text((xx, cy), t, font=f, fill=col, anchor="lm")
-            xx += d.textlength(t, font=f) + g * S
-        x += w + gap
-    return img.resize((W * 2, H * 2), Image.LANCZOS), H
 
+def draw_tiles(cfg, rows, stamp):
+    """12/17: 타이틀 아래 가로 시세 띠 — 네이버 위젯은 가로 170px 까지라 170x52 조각 5개(라벨+지수 4개)로 나눔.
+    위젯을 나란히 놓으면 한 줄 띠처럼 보이게 조각마다 위 굵은 줄·아래 가는 줄"""
+    P = PAL[cfg["palette"]]
+    W, H = 170, 52
+    out = []
+    for i in range(len(rows) + 1):
+        img = Image.new("RGBA", (W * S, H * S), (255, 255, 255, 255))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, W * S, 3 * S], fill="#111111")
+        d.rectangle([0, (H - 1) * S, W * S, H * S], fill="#111111")
+        if i == 0:
+            d.rectangle([8 * S, 11 * S, (W - 8) * S, (H - 8) * S], fill=P["acc"])
+            d.text((W / 2 * S, 22.5 * S), "실시간 시세", font=font("ExtraBold", 13), fill="#ffffff", anchor="mm")
+            d.text((W / 2 * S, 36 * S), stamp + " 기준", font=font("Medium", 10.5), fill="#f3d9d6", anchor="mm")
+        else:
+            q = rows[i - 1]
+            up = q["pct"] >= 0
+            col = P["up"] if up else P["down"]
+            d.text((12 * S, 19 * S), q["name"], font=font("Bold", 11.5), fill="#555555", anchor="lm")
+            d.text(((W - 12) * S, 19 * S), ("▲ " if up else "▼ ") + "{:.2f}%".format(abs(q["pct"])), font=font("Bold", 11), fill=col, anchor="rm")
+            ptxt = "{:,.{d}f}".format(q["price"], d=q["dec"])
+            k = 17
+            while k > 11 and d.textlength(ptxt, font=font("ExtraBold", k)) > (W - 24) * S:  # 값이 길면 줄임
+                k -= 1
+            d.text((12 * S, 36 * S), ptxt, font=font("ExtraBold", k), fill="#111111", anchor="lm")
+        out.append(img.resize((W * 2, H * 2), Image.LANCZOS))
+    return out
 
 def main():
     args = sys.argv[1:]
@@ -144,7 +134,7 @@ def main():
             os.makedirs(od, exist_ok=True)
             outs = [(img, "ticker.png")]
             if cfg["ticker"].get("wide"):
-                outs.append((draw_wide(cfg, rows, stamp)[0], "ticker-wide.png"))
+                outs += [(im, "ticker-wide-%d.png" % n) for n, im in enumerate(draw_tiles(cfg, rows, stamp))]
             for im, name in outs:
                 fd, tmp = tempfile.mkstemp(suffix=".png", dir=od)
                 os.close(fd)
