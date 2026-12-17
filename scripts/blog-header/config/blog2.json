@@ -1,7 +1,7 @@
 {
   "id": "blog2",
   "palette": "beige",
-  "name": "블로그 이름",
+  "name": "경제 속보 모음",
   "eyebrow": "이슈 브리핑",
   "headline": [
     "오늘 시장을 움직인",
@@ -86,5 +86,23 @@
     "title": "추천 정보 모음",
     "sub": "shareinfo.co.kr",
     "url": "https://shareinfo.co.kr"
+  },
+  "titleHeight": 300,
+  "clean": {
+    "bg": "#ffffff",
+    "ink": "#2a211c",
+    "accent": "#a62c29",
+    "bar": "#f3ebde",
+    "barOpacity": 1,
+    "eyebrow": "ECONOMY BRIEFING",
+    "tagline": "흩어진 경제 속보, 핵심만 모아 정리해요",
+    "sub": "정책·산업·무역 이슈를 쟁점별로 짧게",
+    "topics": [
+      "핵심 요약",
+      "정책·제도",
+      "산업",
+      "무역·관세",
+      "에너지"
+    ]
   }
 }
