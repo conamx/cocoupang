@@ -1,7 +1,7 @@
 {
   "id": "blog1",
   "palette": "navy",
-  "name": "블로그 이름",
+  "name": "오늘의 경제뉴스",
   "eyebrow": "매일 경제 브리핑",
   "headline": [
     "복잡한 숫자와 시장 흐름,",
@@ -86,5 +86,20 @@
     "title": "추천 정보 모음",
     "sub": "shareinfo.co.kr",
     "url": "https://shareinfo.co.kr"
+  },
+  "titleHeight": 300,
+  "clean": {
+    "bg": "#476177",
+    "accent": "#f0c13e",
+    "eyebrow": "DAILY ECONOMY NOTE",
+    "tagline": "어려운 경제를 한 단어씩 풀어 드려요",
+    "sub": "뉴스 속 경제 용어, 쉽게 정리합니다",
+    "topics": [
+      "증시",
+      "환율",
+      "금리",
+      "부동산",
+      "경제 용어"
+    ]
   }
 }

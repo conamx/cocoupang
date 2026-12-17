@@ -30,7 +30,7 @@ sudo rm -rf /tmp/cocoupang-bh
 - 로그: `journalctl -u blog-header -n 30` · 타이머 상태: `systemctl list-timers blog-header.timer`
 
 ## 네이버 블로그에 적용
-1. **타이틀**: 블로그 관리 → 꾸미기 설정 → 타이틀 → 직접 등록 → `static/blog1/title.png` (966×425).
+1. **타이틀**: 블로그 관리 → 꾸미기 설정 → 디자인 설정 → 타이틀 → 직접등록 → `static/blog1/title.png` (blog1 은 12/17 부터 스킨 색에 맞춘 966×300, 날짜·숫자 없음 — 블로그 제목 글자는 끄기).
 2. **위젯**: 레이아웃·위젯 설정 → 위젯 직접등록 → `widgets/blog1.html` 의 코드(시세판·사이트 링크 2개)를 위젯 하나에 한 블록씩 붙여넣기. (12/15: 카테고리가 없어 메뉴 카드 위젯은 뺐음)
    - 카드의 `https://blog.naver.com/아이디?categoryNo=N` 은 **본인 블로그 아이디와 카테고리 번호로 바꿔야** 합니다.
 3. **먼저 시세판(`ticker.png`) 위젯 하나만** 등록해 보세요. 네이버가 바깥 서버 이미지를 보여 주지 않으면 이 방식은 쓸 수 없습니다.

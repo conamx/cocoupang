@@ -25,8 +25,9 @@ async function shot(browser, html, w, h, scale, file) {
         fs.writeFileSync(path.join(out, "ticker.json"), JSON.stringify({ updated: new Date().toISOString(), height: t.h, rows }, null, 1));
       }
       if (!only) {
-        await shot(browser, T.title(c, FONTS), 966, 425, 1, path.join(out, "title.png"));
-        await shot(browser, T.title(c, FONTS), 966, 425, 2, path.join(out, "title@2x.png"));
+        const ttl = c.clean ? T.titleClean(c, FONTS) : T.title(c, FONTS), th = c.titleHeight || 425;
+        await shot(browser, ttl, 966, th, 1, path.join(out, "title.png"));
+        await shot(browser, ttl, 966, th, 2, path.join(out, "title@2x.png"));
         if (c.linkCard) await shot(browser, T.menuCard(c, c.linkCard, 1, FONTS), 170, 84, 2, path.join(out, "link.png"));
         for (let i = 0; i < c.menus.length; i++) await shot(browser, T.menuCard(c, c.menus[i], i, FONTS), 170, 84, 2, path.join(out, `menu${i + 1}.png`));
         const t = JSON.parse(fs.readFileSync(path.join(out, "ticker.json"), "utf8")).height;

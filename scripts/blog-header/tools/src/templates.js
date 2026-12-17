@@ -64,4 +64,25 @@ function ticker(c, rows, stamp, fonts) {
   }).join("")}</div>`;
   return { html: base(P, fonts, css, body, 170, H), h: H };
 }
-module.exports = { title, menuCard, ticker };
+
+// 12/17: 블로그 스킨(남회색·노랑)에 맞춘 타이틀 — 날짜·숫자 없이 문구만이라 다시 그릴 일이 없음
+function titleClean(c, fonts) {
+  const t = c.clean, W = 966, H = c.titleHeight || 425, P = PAL[c.palette];
+  const css = `body{background:${t.bg};color:#fff;padding:0 60px;display:flex;align-items:center;position:relative}
+.e{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;letter-spacing:2.4px;color:${t.accent}}.e:before{content:"";width:28px;height:3px;border-radius:2px;background:${t.accent}}
+h1{margin-top:16px;font-size:54px;font-weight:800;letter-spacing:-1.6px;line-height:1.1}
+.d{margin-top:16px;font-size:21px;font-weight:700;color:rgba(255,255,255,.92);letter-spacing:-.4px}
+.s{margin-top:8px;font-size:15px;font-weight:500;color:rgba(255,255,255,.62)}
+.chips{margin-top:26px;display:flex;gap:8px}.chips span{font-size:13px;font-weight:700;color:${t.accent};border:1.5px solid ${t.accent}80;padding:7px 14px;border-radius:99px}
+svg{position:absolute;right:56px;top:50%;transform:translateY(-50%)}`;
+  const bars = [34, 52, 44, 70, 58, 86, 74, 104], bw = 18, gap = 14, bh = 130;
+  const pts = bars.map((v, i) => [i * (bw + gap) + bw / 2, bh - v]);
+  const svg = `<svg width="${bars.length * (bw + gap)}" height="${bh + 10}" viewBox="0 -10 ${bars.length * (bw + gap)} ${bh + 10}">
+${bars.map((v, i) => `<rect x="${i * (bw + gap)}" y="${bh - v}" width="${bw}" height="${v}" rx="4" fill="#fff" opacity=".10"/>`).join("")}
+<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${t.accent}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="7" fill="${t.bg}" stroke="${t.accent}" stroke-width="3.5"/></svg>`;
+  const body = `<div><div class="e">${esc(t.eyebrow)}</div><h1>${esc(c.name)}</h1><div class="d">${esc(t.tagline)}</div><div class="s">${esc(t.sub)}</div>
+<div class="chips">${t.topics.map(x => `<span>${esc(x)}</span>`).join("")}</div></div>${svg}`;
+  return base(P, fonts, css, body, W, H);
+}
+module.exports = { title, titleClean, menuCard, ticker };
