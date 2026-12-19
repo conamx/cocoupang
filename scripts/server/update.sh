@@ -94,16 +94,17 @@ if [ -d /var/lib/blog-header ]; then
     echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
     echo "== 도는 쿼리"; runuser -u postgres -- psql -tAc "select pid, client_addr, state, wait_event, now()-query_start, left(regexp_replace(query, '\s+', ' ', 'g'), 140) from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid() order by 5 desc nulls last" 2>&1 | head -15
     echo "== 접속 IP"; ss -tn state established "( sport = :5432 )" 2>/dev/null | awk 'NR>1{split($4,a,":"); print a[1]}' | sort | uniq -c
-    echo "== 요청 수 (10분 단위, UTC) / 최근 30분 많이 온 곳"
-    tail -n 40000 /var/log/caddy/access.log 2>/dev/null | python3 -c '
+    echo "== 요청 수/5xx (10분 단위, UTC) / 최근 30분 많이 온 곳"
+    tail -n 80000 /var/log/caddy/access.log 2>/dev/null | python3 -c '
 import sys, json, time, collections as C
-b = C.Counter(); ua = C.Counter(); now = time.time()
+b = C.Counter(); e = C.Counter(); ua = C.Counter(); now = time.time()
 for l in sys.stdin:
     try: j = json.loads(l)
     except Exception: continue
-    t = j.get("ts", 0); b[time.strftime("%H:%M", time.gmtime(t - t % 600))] += 1
+    t = j.get("ts", 0); k = time.strftime("%m%d-%H:%M", time.gmtime(t - t % 600)); b[k] += 1
+    if j.get("status", 0) >= 500: e[k] += 1
     if now - t < 1800: ua[(j.get("request", {}).get("headers", {}).get("User-Agent") or ["-"])[0][:70]] += 1
-print(" ".join(f"{k}={v}" for k, v in sorted(b.items())[-14:]))
+print(" ".join(f"{k}={v}/{e[k]}" for k, v in sorted(b.items())[-30:]))
 for k, v in ua.most_common(6): print(v, k)'
     echo "== OOM"; journalctl -k --since "-48h" --no-pager 2>/dev/null | grep -iE "out of memory|oom-kill|killed process" | tail -5
     echo "== postgresql"; journalctl -u "postgresql*" --since "-48h" --no-pager -o short-iso 2>/dev/null | tail -15
