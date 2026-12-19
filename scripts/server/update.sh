@@ -104,6 +104,24 @@ PY
     echo "Exa 조절 넣기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 12/20: 브라우저로 꾸민 수집기(그림·글꼴은 안 받고 페이지만 수천 개, 한 IP 대역)도 CPU 모자랄 때만 같이 늦춤
+# shortcut: IP 대역을 손으로 적음, 대역이 바뀌면 crawl-stats "서버 자원"의 '많이 연 브라우저' 보고 고치기
+if [ -f "$CF" ] && grep -q 'respond @exa_throttle 429' "$CF" && ! grep -q 'fake_throttle' "$CF" && [ ! -f "$SDIR/no-fake-throttle" ]; then
+  cp "$CF" "$CF.bak-fake"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+blk = ("\t@fake_throttle {\n\t\tremote_ip 23.26.47.0/24 222.141.5.0/24\n\t\tfile {\n\t\t\troot /var/lib/shareinfo-flags\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
+       "\theader @fake_throttle Retry-After 1800\n\trespond @fake_throttle 429\n")
+s = s.replace("\trespond @exa_throttle 429\n", "\trespond @exa_throttle 429\n" + blk, 1)
+open(p, "w").write(s)
+PY
+  if grep -q 'fake_throttle' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "꾸민 수집기 조절 넣음"
+  else
+    cp "$CF.bak-fake" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-throttle"
+  fi
+fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
   cp "$CF" "$CF.bak-bots"
@@ -157,7 +175,7 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   # 12/13: DB 를 이 서버로 옮길지 정하려고 메모리·디스크 여유 (crawl-stats 의 "서버 자원")
   # 12/15: 디스크가 하루에 9.6G → 15G 로 늘어 어디가 크는지 (페이지 저장본 .next·DB·로그·지난 배포)
   # 12/19: 오라클이 CPU 를 빼앗는지(steal), 봇 늦춤이 켜졌는지, 최근 하루 기록
-  { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐)"
+  { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐) · 늦춤 규칙 $(grep -c "_throttle {" "$CF" 2>/dev/null)개"
     journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
     # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
     tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'
