@@ -70,11 +70,22 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 12/19: 오라클 에이전트의 보안 점검 플러그인(oci-wlp)이 CPU 100% → 무료 CPU 몫(1/8)을 다 태워 DB 접속조차 시간 초과(st 94%).
+#        그 프로세스가 속한 서비스에 CPU 5% 상한 (에이전트는 그대로 둠, 되돌리려면 CPUQuota= 로 비움)
+P=$(pgrep -o -x oci-wlp || true)
+if [ -n "$P" ]; then
+  U=$(ps -o unit= -p "$P" | xargs || true)
+  if [ -n "$U" ] && [ "$(systemctl show -p CPUQuotaPerSecUSec --value "$U" 2>/dev/null)" = "infinity" ]; then
+    systemctl set-property "$U" CPUQuota=5% && echo "$(date -u) CPUQuota 5% → $U" >> "$SDIR/cpu-cap.log" || true
+  fi
+  renice -n 19 -p $(pgrep -x oci-wlp) >/dev/null 2>&1 || true
+fi
 # 12/19 임시 진단: 사이트·DB 가 응답 없음 → 사이트가 죽어도 Caddy 가 주는 곳에 서버 상태를 남김 (원인 찾으면 지움). DB 주소는 가림
 if [ -d /var/lib/blog-header ]; then
   { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
     echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; cat /proc/pressure/cpu 2>/dev/null
-    top -bn1 -w 160 | head -18
+    top -bn1 -w 160 | head -12; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
+    P=$(pgrep -o -x oci-wlp) && ps -o unit= -p "$P" | xargs -r systemctl show -p Id -p CPUQuotaPerSecUSec
     echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
     echo "== 도는 쿼리"; runuser -u postgres -- psql -tAc "select pid, client_addr, state, wait_event, now()-query_start, left(regexp_replace(query, '\s+', ' ', 'g'), 140) from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid() order by 5 desc nulls last" 2>&1 | head -15
     echo "== 접속 IP"; ss -tn state established "( sport = :5432 )" 2>/dev/null | awk 'NR>1{split($4,a,":"); print a[1]}' | sort | uniq -c
