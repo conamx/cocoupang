@@ -28,7 +28,7 @@ if [ ! -f "$DROP" ]; then
   mkdir -p "$(dirname "$DROP")"; printf '[Service]\nTimeoutStopSec=10\n' > "$DROP"; systemctl daemon-reload
 fi
 
-# 12/19: 오라클이 빼앗는 CPU 비율(steal %, 5초 측정). 무료 CPU 몫을 다 쓰면 90% 안팎 → 이땐 재시작 대신 Exa 를 늦춤
+# 12/19: 오라클이 빼앗는 CPU 비율(steal %, 5초 측정). 무료 CPU 몫을 다 쓰면 90% 안팎 → 이땐 재시작 대신 봇을 늦춤
 #        (CPU 대기 지표 PSI 는 1% 로 묶은 에이전트 때문에 전체 값은 늘 100%, 사이트만의 값은 늘 0 이라 못 씀)
 st_pct() { local a b t=0 i; a=($(head -1 /proc/stat)); sleep 5; b=($(head -1 /proc/stat))
   for i in 1 2 3 4 5 6 7 8; do t=$((t + b[i] - a[i])); done; echo $(( t > 0 ? 100 * (b[8] - a[8]) / t : 0 )); }
@@ -78,7 +78,8 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
-# 12/19: CPU 가 모자랄 때만 Exa 크롤러(요청의 절반)에게 429 "나중에 다시" — 막지는 않음. 평소엔 그대로 통과.
+# 12/19: CPU 가 모자랄 때만 봇들에게 429 "나중에 다시" — 막지는 않음. 평소엔 그대로 통과.
+#        네이버·구글·챗GPT 봇은 항상 통과 (사용자 요청). 처음엔 Exa 만이었다가 전체 봇으로 넓힘
 #        Caddy 는 표시 파일이 있을 때만 429 (파일만 켜고 끄면 되니 Caddy 재적용 없음). 넣기 실패하면 되돌리고 다시 안 함
 # 표시 파일은 Caddy 가 볼 수 있는 곳에 ($SDIR 은 shareinfo 전용 750 이라 Caddy 가 못 봄)
 FL=/var/lib/shareinfo-flags; mkdir -p "$FL"; chmod 755 "$FL"; rm -f "$SDIR/throttle-exa"
@@ -91,7 +92,7 @@ if [ -f "$CF" ] && ! grep -q 'throttle-exa' "$CF" && [ ! -f "$SDIR/no-throttle-e
   python3 - "$CF" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
-blk = ("\t@exa_throttle {\n\t\theader User-Agent *ExaUser*\n\t\tfile {\n\t\t\troot /var/lib/shareinfo-flags\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
+blk = ("\t@exa_throttle {\n\t\theader_regexp bot User-Agent (?i)(bot/|bot;|crawl|spider|slurp|[+]https?://)\n\t\tnot header_regexp keep User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot)\n\t\tfile {\n\t\t\troot /var/lib/shareinfo-flags\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
        "\theader @exa_throttle Retry-After 1800\n\trespond @exa_throttle 429\n")
 s = re.sub(r"(?m)^shareinfo\.co\.kr \{\n", lambda m: m.group(0) + blk, s, count=1)
 open(p, "w").write(s)
@@ -103,10 +104,21 @@ PY
     echo "Exa 조절 넣기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
+if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
+  cp "$CF" "$CF.bak-bots"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("\t\theader User-Agent *ExaUser*\n", "\t\theader_regexp bot User-Agent (?i)(bot/|bot;|crawl|spider|slurp|[+]https?://)\n\t\tnot header_regexp keep User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot)\n")
+open(p, "w").write(s)
+PY
+  caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "봇 조절 넓힘" || { cp "$CF.bak-bots" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-bots-widen"; }
+fi
 if [ "${ST:-0}" -ge 50 ]; then
-  [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (steal $ST%): Exa gets 429"; }
+  [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (steal $ST%): bots get 429"; }
 elif [ "${ST:-0}" -lt 20 ] && [ -f "$FL/throttle-exa" ]; then
-  rm -f "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU ok (steal $ST%): Exa allowed"
+  rm -f "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU ok (steal $ST%): bots allowed"
 fi
 # 12/19: 오라클 에이전트의 보안 점검 플러그인(oci-wlp)이 CPU 100% → 무료 CPU 몫(1/8)을 다 태워 DB 접속조차 시간 초과(st 94%).
 #        그 프로세스가 속한 서비스에 CPU 5% 상한 (에이전트는 그대로 둠, 되돌리려면 CPUQuota= 로 비움)
