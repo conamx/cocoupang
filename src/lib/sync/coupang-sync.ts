@@ -744,10 +744,16 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
   const terms = arr(want.terms);
   // 따라가고 있는지 확인용: 사람이 본 상품 중 24시간 안에 가격 확인한 비율
   if (want.ids.length) {
-    const [h] = (await db().execute(
-      sql`SELECT count(*) FILTER (WHERE updated_at > now() - interval '24 hours')::int AS fresh, count(*)::int AS total FROM products WHERE id = ANY(${ids})`,
-    )) as unknown as { fresh: number; total: number }[];
-    result.hot = `사람이 본 상품 ${h.total}개 중 24시간 안 확인 ${h.fresh}개`;
+    // 12/20: 못 따라간 상품이 왜 못 따라갔는지 (판매종료 의심 / 20시간 안에 찾았는데 못 찾음 / 아직 차례 안 옴)
+    const [h] = (await db().execute(sql`
+      SELECT count(*) FILTER (WHERE p.updated_at > now() - interval '24 hours')::int AS fresh, count(*)::int AS total,
+        count(*) FILTER (WHERE p.updated_at <= now() - interval '24 hours' AND ${ENDED})::int AS ended,
+        count(*) FILTER (WHERE p.updated_at <= now() - interval '24 hours' AND NOT ${ENDED} AND t.tried_at > now() - interval '20 hours')::int AS missed,
+        count(*) FILTER (WHERE p.updated_at <= now() - interval '24 hours' AND NOT ${ENDED} AND (t.tried_at IS NULL OR t.tried_at <= now() - interval '20 hours'))::int AS waiting
+      FROM products p LEFT JOIN refresh_tries t ON t.id = p.id WHERE p.id = ANY(${ids})`)) as unknown as {
+      fresh: number; total: number; ended: number; missed: number; waiting: number;
+    }[];
+    result.hot = `사람이 본 상품 ${h.total}개 중 24시간 안 확인 ${h.fresh}개 (못 함: 판매종료 의심 ${h.ended} · 찾았는데 못 찾음 ${h.missed} · 차례 기다림 ${h.waiting})`;
   }
   // 직접 등록 상품(manual)도 포함 — 이름·이미지·직접 넣은 링크는 그대로 두고 가격만 갱신
   const stale = (await db().execute(sql`

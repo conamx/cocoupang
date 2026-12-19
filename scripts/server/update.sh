@@ -159,6 +159,25 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   # 12/19: 오라클이 CPU 를 빼앗는지(steal), 봇 늦춤이 켜졌는지, 최근 하루 기록
   { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐)"
     journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
+    # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
+    tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'
+import sys, json, collections as C
+bot = ("bot", "crawl", "spider", "slurp", "http")
+pages = C.Counter(); rows = C.defaultdict(list)
+for l in sys.stdin:
+    try: j = json.loads(l); r = j["request"]; h = r.get("headers", {})
+    except Exception: continue
+    ua = (h.get("User-Agent") or [""])[0]
+    if not ua or any(b in ua.lower() for b in bot): continue
+    rows[ua].append((r.get("remote_ip", ""), r.get("uri", ""), (h.get("Referer") or [""])[0], (h.get("Accept-Language") or [""])[0][:12]))
+    if not r.get("uri", "").startswith("/_next/"): pages[ua] += 1
+for ua, n in pages.most_common(2):
+    rs = rows[ua]; ips = C.Counter(".".join(x[0].split(".")[:3]) + ".*" for x in rs)
+    print(f"많이 연 브라우저: {ua[:90]}")
+    print(f"  요청 {len(rs)} · 페이지 {n} · IP {len(set(x[0] for x in rs))}개 · 대역 {ips.most_common(3)}")
+    print(f"  그림·글꼴·스크립트 받음 {sum(x[1].startswith('/_next/static') for x in rs)} · 들어온 곳 있음 {sum(bool(x[2]) for x in rs)} · 언어 {C.Counter(x[3] for x in rs).most_common(2)}")
+PY
+)" || true
     free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
     nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null
     echo "블로그 시세판:"; tail -4 "$SDIR/blog-header.txt" 2>/dev/null; ls -l --time-style=+%m-%d_%H:%M /var/lib/blog-header/*/ticker.png 2>/dev/null
