@@ -79,8 +79,9 @@ fi
 P=$(pgrep -o -x oci-wlp || true)
 if [ -n "$P" ]; then
   U=$(ps -o unit= -p "$P" | xargs || true)
-  if [ -n "$U" ] && [ "$(systemctl show -p CPUQuotaPerSecUSec --value "$U" 2>/dev/null)" = "infinity" ]; then
-    systemctl set-property "$U" CPUQuota=5% && echo "$(date -u) CPUQuota 5% → $U" >> "$SDIR/cpu-cap.log" || true
+  # 5% 도 무료 CPU 몫(약 1/8)의 큰 부분이라 1% 로 (평소 에이전트는 0.3% 안팎)
+  if [ -n "$U" ] && [ "$(systemctl show -p CPUQuotaPerSecUSec --value "$U" 2>/dev/null)" != "10ms" ]; then
+    systemctl set-property "$U" CPUQuota=1% && echo "$(date -u) CPUQuota 1% → $U" >> "$SDIR/cpu-cap.log" || true
   fi
   renice -n 19 -p $(pgrep -x oci-wlp) >/dev/null 2>&1 || true
 fi
@@ -88,7 +89,7 @@ fi
 if [ -d /var/lib/blog-header ]; then
   { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
     echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; cat /proc/pressure/cpu 2>/dev/null
-    top -bn1 -w 160 | head -12; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
+    top -bn1 -w 160 | head -12; echo "== 누적 CPU 시간"; ps -eo time,etime,comm --sort=-time | head -8; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
     P=$(pgrep -o -x oci-wlp) && ps -o unit= -p "$P" | xargs -r systemctl show -p Id -p CPUQuotaPerSecUSec
     echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
     echo "== 도는 쿼리"; runuser -u postgres -- psql -tAc "select pid, client_addr, state, wait_event, now()-query_start, left(regexp_replace(query, '\s+', ' ', 'g'), 140) from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid() order by 5 desc nulls last" 2>&1 | head -15
