@@ -131,13 +131,7 @@ if [ -n "$P" ]; then
   fi
   renice -n 19 -p $(pgrep -x oci-wlp) >/dev/null 2>&1 || true
 fi
-# 12/19 임시 진단 (줄임): 오라클이 CPU 를 빼앗는 동안 상태만 가볍게 남김 (회복되면 지움)
-if [ -d /var/lib/blog-header ]; then
-  { date -u; uptime; echo "steal 5초 평균: $ST%"; vmstat 1 2 | tail -1; ls /var/lib/shareinfo-flags/ 2>/dev/null; grep -c "header_regexp" "$CF" | sed "s/^/봇 규칙 줄 수: /"; ls "$SDIR"/no-bots-widen 2>/dev/null
-    curl -s -o /dev/null -w "health %{http_code} %{time_total}s\n" --max-time 20 http://127.0.0.1:3000/api/health || true
-  } 2>&1 | cut -c1-200 > /var/lib/blog-header/diag.txt || true
-  chmod 644 /var/lib/blog-header/diag.txt 2>/dev/null || true
-fi
+rm -f /var/lib/blog-header/diag.txt  # 12/19 임시 진단 파일 (공개 주소라 지움)
 # 12/15: 네이버 블로그 상단 시세판 (claude/blog-header 브랜치 — 사이트 코드와 별개, main 에 합치지 않음)
 #        브랜치에 새 커밋이 오면 받아서 그 안의 install.sh 실행. 실패하면 1시간 뒤 다시 (Caddy 를 5분마다 건드리지 않게)
 BH=$(git ls-remote "$REPO" refs/heads/claude/blog-header 2>/dev/null | cut -f1 || true)
@@ -162,7 +156,10 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
     | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g; s/^(\S+) \S+ \S+: /\1 /' | cut -c1-300 > "$SDIR/app-errors.txt" || true
   # 12/13: DB 를 이 서버로 옮길지 정하려고 메모리·디스크 여유 (crawl-stats 의 "서버 자원")
   # 12/15: 디스크가 하루에 9.6G → 15G 로 늘어 어디가 크는지 (페이지 저장본 .next·DB·로그·지난 배포)
-  { free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
+  # 12/19: 오라클이 CPU 를 빼앗는지(steal), 봇 늦춤이 켜졌는지, 최근 하루 기록
+  { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐)"
+    journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
+    free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
     nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null
     echo "블로그 시세판:"; tail -4 "$SDIR/blog-header.txt" 2>/dev/null; ls -l --time-style=+%m-%d_%H:%M /var/lib/blog-header/*/ticker.png 2>/dev/null
     journalctl -u blog-header -n 12 --no-pager -o cat 2>/dev/null | grep -v "^blog-header.service\|^Failed to start\|^Starting\|^Finished" | tail -4; } > "$SDIR/server-res.txt" 2>&1 || true
