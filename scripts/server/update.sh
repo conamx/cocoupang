@@ -28,6 +28,7 @@ if [ ! -f "$DROP" ]; then
   mkdir -p "$(dirname "$DROP")"; printf '[Service]\nTimeoutStopSec=10\n' > "$DROP"; systemctl daemon-reload
 fi
 
+PSIF=/sys/fs/cgroup/system.slice/shareinfo.service/cpu.pressure
 # 자동 점검 (5분마다): DB 까지 다녀오는 /api/health 가 두 번 연속 응답이 없거나 503 이면 사이트 재시작.
 # 11/24 — DB 연결이 전부 응답 없이 묶여 캐시 안 된 상세페이지가 계속 멈춘 일이 있어서. 404(점검 주소가 아직 없는 버전)는 정상으로 봄.
 if systemctl is-active -q shareinfo; then
@@ -37,7 +38,8 @@ if systemctl is-active -q shareinfo; then
     case "$code" in 000|503|504) bad=$((bad + 1)); sleep 10 ;; *) break ;; esac
   done
   # 12/19: CPU 가 모자라 느린 거면(오라클이 CPU 를 빼앗음 st 90%) 재시작은 캐시만 날리고 더 느려짐 → 그땐 재시작 안 함
-  psi=$(awk '/^some/{split($3,a,"="); print int(a[2])}' /proc/pressure/cpu 2>/dev/null || echo 0)
+  # 사이트 프로세스만의 CPU 대기 (전체 값은 1% 로 묶은 오라클 에이전트가 늘 대기라 항상 100% 근처 → 못 씀)
+  psi=$(awk '/^some/{split($3,a,"="); print int(a[2])}' "$PSIF" 2>/dev/null || echo 0)
   if [ "$bad" -ge 2 ] && [ "${psi:-0}" -ge 50 ]; then
     logger -t shareinfo-watchdog "health check failed but CPU starved (psi avg60=$psi), not restarting"
   elif [ "$bad" -ge 2 ]; then
@@ -99,7 +101,7 @@ PY
     echo "Exa 조절 넣기 실패 → 원래 설정으로 되돌림"
   fi
 fi
-read -r _ _ p60 p300 _ < /proc/pressure/cpu 2>/dev/null || true
+p60=0; p300=0; read -r _ _ p60 p300 _ < "$PSIF" 2>/dev/null || true
 p60=${p60#avg60=}; p300=${p300#avg300=}
 if [ "${p60%.*}" -ge 50 ] 2>/dev/null; then
   [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (psi avg60=$p60): Exa gets 429"; }
@@ -120,7 +122,7 @@ fi
 # 12/19 임시 진단: 사이트·DB 가 응답 없음 → 사이트가 죽어도 Caddy 가 주는 곳에 서버 상태를 남김 (원인 찾으면 지움). DB 주소는 가림
 if [ -d /var/lib/blog-header ]; then
   { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
-    echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; cat /proc/pressure/cpu 2>/dev/null
+    echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; cat "$PSIF" 2>/dev/null
     top -bn1 -w 160 | head -12; ls -l /var/lib/shareinfo-flags/throttle-exa "$SDIR"/no-throttle-exa 2>&1 | cut -c1-120; grep -n "root /var/lib/shareinfo" "$CF"; runuser -u caddy -- test -e /var/lib/shareinfo-flags/throttle-exa && echo "caddy 가 표시 파일 봄"; echo "== 누적 CPU 시간"; ps -eo time,etime,comm --sort=-time | head -8; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
     P=$(pgrep -o -x oci-wlp) && ps -o unit= -p "$P" | xargs -r systemctl show -p Id -p CPUQuotaPerSecUSec
     echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
