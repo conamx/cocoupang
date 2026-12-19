@@ -133,7 +133,7 @@ if [ -n "$P" ]; then
 fi
 # 12/19 임시 진단 (줄임): 오라클이 CPU 를 빼앗는 동안 상태만 가볍게 남김 (회복되면 지움)
 if [ -d /var/lib/blog-header ]; then
-  { date -u; uptime; echo "steal 5초 평균: $ST%"; vmstat 1 2 | tail -1; ls /var/lib/shareinfo-flags/ 2>/dev/null
+  { date -u; uptime; echo "steal 5초 평균: $ST%"; vmstat 1 2 | tail -1; ls /var/lib/shareinfo-flags/ 2>/dev/null; grep -c "header_regexp" "$CF" | sed "s/^/봇 규칙 줄 수: /"; ls "$SDIR"/no-bots-widen 2>/dev/null
     curl -s -o /dev/null -w "health %{http_code} %{time_total}s\n" --max-time 20 http://127.0.0.1:3000/api/health || true
   } 2>&1 | cut -c1-200 > /var/lib/blog-header/diag.txt || true
   chmod 644 /var/lib/blog-header/diag.txt 2>/dev/null || true
