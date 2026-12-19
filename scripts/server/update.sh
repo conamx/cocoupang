@@ -70,6 +70,18 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 12/19 임시 진단: 사이트·DB 가 응답 없음 → 사이트가 죽어도 Caddy 가 주는 곳에 서버 상태를 남김 (원인 찾으면 지움). DB 주소는 가림
+if [ -d /var/lib/blog-header ]; then
+  { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
+    ps -eo pid,pcpu,pmem,rss,etimes,comm --sort=-pcpu | head -12
+    echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
+    echo "== OOM"; journalctl -k --since "-48h" --no-pager 2>/dev/null | grep -iE "out of memory|oom-kill|killed process" | tail -5
+    echo "== postgresql"; journalctl -u "postgresql*" --since "-48h" --no-pager -o short-iso 2>/dev/null | tail -15
+    ls -t /var/log/postgresql/*.log 2>/dev/null | head -1 | xargs -r tail -n 25
+    echo "== shareinfo"; journalctl -u shareinfo --since "-6h" --no-pager -o short-iso 2>/dev/null | tail -25
+  } 2>&1 | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g' | cut -c1-300 > /var/lib/blog-header/diag.txt || true
+  chmod 644 /var/lib/blog-header/diag.txt 2>/dev/null || true
+fi
 # 12/15: 네이버 블로그 상단 시세판 (claude/blog-header 브랜치 — 사이트 코드와 별개, main 에 합치지 않음)
 #        브랜치에 새 커밋이 오면 받아서 그 안의 install.sh 실행. 실패하면 1시간 뒤 다시 (Caddy 를 5분마다 건드리지 않게)
 BH=$(git ls-remote "$REPO" refs/heads/claude/blog-header 2>/dev/null | cut -f1 || true)
