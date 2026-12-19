@@ -74,6 +74,32 @@ PY
     echo "접속 기록 켜기 실패 → 원래 설정으로 되돌림"
   fi
 fi
+# 12/19: CPU 가 모자랄 때만 Exa 크롤러(요청의 절반)에게 429 "나중에 다시" — 막지는 않음. 평소엔 그대로 통과.
+#        Caddy 는 표시 파일이 있을 때만 429 (파일만 켜고 끄면 되니 Caddy 재적용 없음). 넣기 실패하면 되돌리고 다시 안 함
+if [ -f "$CF" ] && ! grep -q 'throttle-exa' "$CF" && [ ! -f "$SDIR/no-throttle-exa" ]; then
+  cp "$CF" "$CF.bak-exa"
+  python3 - "$CF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+blk = ("\t@exa_throttle {\n\t\theader User-Agent *ExaUser*\n\t\tfile {\n\t\t\troot /var/lib/shareinfo\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
+       "\theader @exa_throttle Retry-After 1800\n\trespond @exa_throttle 429\n")
+s = re.sub(r"(?m)^shareinfo\.co\.kr \{\n", lambda m: m.group(0) + blk, s, count=1)
+open(p, "w").write(s)
+PY
+  if grep -q 'throttle-exa' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "Exa 조절 넣음"
+  else
+    cp "$CF.bak-exa" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-throttle-exa"
+    echo "Exa 조절 넣기 실패 → 원래 설정으로 되돌림"
+  fi
+fi
+read -r _ _ p60 p300 _ < /proc/pressure/cpu 2>/dev/null || true
+p60=${p60#avg60=}; p300=${p300#avg300=}
+if [ "${p60%.*}" -ge 50 ] 2>/dev/null; then
+  [ -f "$SDIR/throttle-exa" ] || { touch "$SDIR/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (psi avg60=$p60): Exa gets 429"; }
+elif [ "${p300%.*}" -lt 30 ] 2>/dev/null && [ -f "$SDIR/throttle-exa" ]; then
+  rm -f "$SDIR/throttle-exa"; logger -t shareinfo-watchdog "CPU ok (psi avg300=$p300): Exa allowed"
+fi
 # 12/19: 오라클 에이전트의 보안 점검 플러그인(oci-wlp)이 CPU 100% → 무료 CPU 몫(1/8)을 다 태워 DB 접속조차 시간 초과(st 94%).
 #        그 프로세스가 속한 서비스에 CPU 5% 상한 (에이전트는 그대로 둠, 되돌리려면 CPUQuota= 로 비움)
 P=$(pgrep -o -x oci-wlp || true)
@@ -89,7 +115,7 @@ fi
 if [ -d /var/lib/blog-header ]; then
   { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
     echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; cat /proc/pressure/cpu 2>/dev/null
-    top -bn1 -w 160 | head -12; echo "== 누적 CPU 시간"; ps -eo time,etime,comm --sort=-time | head -8; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
+    top -bn1 -w 160 | head -12; ls -l "$SDIR"/throttle-exa "$SDIR"/no-throttle-exa 2>&1 | cut -c1-120; echo "== 누적 CPU 시간"; ps -eo time,etime,comm --sort=-time | head -8; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
     P=$(pgrep -o -x oci-wlp) && ps -o unit= -p "$P" | xargs -r systemctl show -p Id -p CPUQuotaPerSecUSec
     echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
     echo "== 도는 쿼리"; runuser -u postgres -- psql -tAc "select pid, client_addr, state, wait_event, now()-query_start, left(regexp_replace(query, '\s+', ' ', 'g'), 140) from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid() order by 5 desc nulls last" 2>&1 | head -15
