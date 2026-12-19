@@ -36,7 +36,11 @@ if systemctl is-active -q shareinfo; then
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://127.0.0.1:3000/api/health || true)
     case "$code" in 000|503|504) bad=$((bad + 1)); sleep 10 ;; *) break ;; esac
   done
-  if [ "$bad" -ge 2 ]; then
+  # 12/19: CPU 가 모자라 느린 거면(오라클이 CPU 를 빼앗음 st 90%) 재시작은 캐시만 날리고 더 느려짐 → 그땐 재시작 안 함
+  psi=$(awk '/^some/{split($3,a,"="); print int(a[2])}' /proc/pressure/cpu 2>/dev/null || echo 0)
+  if [ "$bad" -ge 2 ] && [ "${psi:-0}" -ge 50 ]; then
+    logger -t shareinfo-watchdog "health check failed but CPU starved (psi avg60=$psi), not restarting"
+  elif [ "$bad" -ge 2 ]; then
     echo "자동 점검: 사이트가 DB 응답을 못 받음 → 재시작"
     logger -t shareinfo-watchdog "health check failed twice, restarting shareinfo"
     systemctl restart shareinfo || true
