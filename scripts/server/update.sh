@@ -119,32 +119,11 @@ if [ -n "$P" ]; then
   fi
   renice -n 19 -p $(pgrep -x oci-wlp) >/dev/null 2>&1 || true
 fi
-# 12/19 임시 진단: 사이트·DB 가 응답 없음 → 사이트가 죽어도 Caddy 가 주는 곳에 서버 상태를 남김 (원인 찾으면 지움). DB 주소는 가림
+# 12/19 임시 진단 (줄임): 오라클이 CPU 를 빼앗는 동안 상태만 가볍게 남김 (회복되면 지움)
 if [ -d /var/lib/blog-header ]; then
-  { date -u; uptime; free -m; df -h /; systemctl is-active postgresql shareinfo caddy 2>&1 | tr '\n' ' '; echo
-    echo "== vmstat (st=빼앗긴 CPU)"; vmstat 1 4; echo "steal 5초 평균: $ST%"
-    top -bn1 -w 160 | head -12; ls -l /var/lib/shareinfo-flags/throttle-exa "$SDIR"/no-throttle-exa 2>&1 | cut -c1-120; grep -n "root /var/lib/shareinfo" "$CF"; runuser -u caddy -- test -e /var/lib/shareinfo-flags/throttle-exa && echo "caddy 가 표시 파일 봄"; echo "== 누적 CPU 시간"; ps -eo time,etime,comm --sort=-time | head -8; cat "$SDIR/cpu-cap.log" 2>/dev/null | tail -3
-    P=$(pgrep -o -x oci-wlp) && ps -o unit= -p "$P" | xargs -r systemctl show -p Id -p CPUQuotaPerSecUSec
-    echo "== postgres 연결 수"; runuser -u postgres -- psql -tAc "select state, count(*) from pg_stat_activity group by 1" 2>&1 | head
-    echo "== 도는 쿼리"; runuser -u postgres -- psql -tAc "select pid, client_addr, state, wait_event, now()-query_start, left(regexp_replace(query, '\s+', ' ', 'g'), 140) from pg_stat_activity where state <> 'idle' and pid <> pg_backend_pid() order by 5 desc nulls last" 2>&1 | head -15
-    echo "== 접속 IP"; ss -tn state established "( sport = :5432 )" 2>/dev/null | awk 'NR>1{split($4,a,":"); print a[1]}' | sort | uniq -c
-    echo "== 요청 수/5xx (10분 단위, UTC) / 최근 30분 많이 온 곳"
-    tail -n 80000 /var/log/caddy/access.log 2>/dev/null | python3 -c '
-import sys, json, time, collections as C
-b = C.Counter(); e = C.Counter(); ua = C.Counter(); now = time.time()
-for l in sys.stdin:
-    try: j = json.loads(l)
-    except Exception: continue
-    t = j.get("ts", 0); k = time.strftime("%m%d-%H:%M", time.gmtime(t - t % 600)); b[k] += 1
-    if j.get("status", 0) >= 500: e[k] += 1
-    if now - t < 1800: ua[(j.get("request", {}).get("headers", {}).get("User-Agent") or ["-"])[0][:70]] += 1
-print(" ".join(f"{k}={v}/{e[k]}" for k, v in sorted(b.items())[-30:]))
-for k, v in ua.most_common(6): print(v, k)'
-    echo "== OOM"; journalctl -k --since "-48h" --no-pager 2>/dev/null | grep -iE "out of memory|oom-kill|killed process" | tail -5
-    echo "== postgresql"; journalctl -u "postgresql*" --since "-48h" --no-pager -o short-iso 2>/dev/null | tail -15
-    ls -t /var/log/postgresql/*.log 2>/dev/null | head -1 | xargs -r tail -n 25
-    echo "== shareinfo"; journalctl -u shareinfo --since "-6h" --no-pager -o short-iso 2>/dev/null | tail -25
-  } 2>&1 | sed -E 's#postgres(ql)?://[^ ]*#postgres://***#g' | cut -c1-300 > /var/lib/blog-header/diag.txt || true
+  { date -u; uptime; echo "steal 5초 평균: $ST%"; vmstat 1 2 | tail -1; ls /var/lib/shareinfo-flags/ 2>/dev/null
+    curl -s -o /dev/null -w "health %{http_code} %{time_total}s\n" --max-time 20 http://127.0.0.1:3000/api/health || true
+  } 2>&1 | cut -c1-200 > /var/lib/blog-header/diag.txt || true
   chmod 644 /var/lib/blog-header/diag.txt 2>/dev/null || true
 fi
 # 12/15: 네이버 블로그 상단 시세판 (claude/blog-header 브랜치 — 사이트 코드와 별개, main 에 합치지 않음)
