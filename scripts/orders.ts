@@ -1,6 +1,6 @@
 /**
  * 쿠팡 파트너스 실적(주문) 확인 — /reports/orders (시간당 500회 한도, 실적은 매일 15시 갱신).
- * 공개 저장소라 Actions 기록에 금액·상품명은 안 남기고 개수만 출력. 주문된 상품번호는 sync_state 'ordered_ids' 에 저장.
+ * 공개 저장소라 Actions 기록에 금액·상품명은 안 남기고 개수만 출력. 들어간 상품(ctag)·주문된 상품번호는 sync_state 'ordered_ids' 에 저장 → 재확인 맨 앞 순서.
  * shortcut: 서명 코드를 src/lib/coupang.ts 에서 복사함 (그 파일을 고치면 사이트가 다시 빌드돼서), 사이트 코드 배포 때 call() 을 export 해 합치기
  */
 import crypto from 'node:crypto';
@@ -49,12 +49,15 @@ export async function ordersCheck(days = 30) {
   const count = (f: (r: OrderRow) => string) =>
     Object.fromEntries(Object.entries(rows.reduce<Record<string, number>>((m, r) => ((m[f(r)] = (m[f(r)] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]));
   const ids = [...new Set(rows.map((r) => String(r.productId ?? '')).filter(Boolean))];
+  // 12/21: ctag = 사람이 눌러서 쿠팡으로 들어간 우리 사이트의 상품(주문은 그 뒤 장바구니 전체가 잡힘) → 이게 판매를 부르는 상품
+  const entry = [...new Set(rows.map((r) => String(r.ctag ?? '')).filter((x) => /^\d{5,}$/.test(x)))];
+  const save = [...new Set([...entry, ...ids])];
   const arr = sql`ARRAY[${sql.join((ids.length ? ids : ['-']).map((x) => sql`${x}`), sql`, `)}]::text[]`;
   const [m] = (await db().execute(sql`
     SELECT count(*)::int AS here, count(*) FILTER (WHERE updated_at > now() - interval '24 hours')::int AS fresh
     FROM products WHERE id = ANY(${arr})`)) as unknown as { here: number; fresh: number }[];
   await db().execute(sql`
-    INSERT INTO sync_state (key, value, updated_at) VALUES ('ordered_ids', ${JSON.stringify(ids)}::text, now())
+    INSERT INTO sync_state (key, value, updated_at) VALUES ('ordered_ids', ${JSON.stringify(save)}::text, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`);
   return {
     기간: `${days}일`,
@@ -65,7 +68,16 @@ export async function ordersCheck(days = 30) {
     subId별: count((r) => r.subId || '(없음)'),
     '링크 종류(addtag/ctag/subParam)별': count((r) => [r.addtag, r.ctag, r.subParam].map((x) => x || '-').join(' / ')),
     서로다른상품: ids.length,
+    '들어간 상품(ctag)': entry.length,
     '우리 DB에 있음': m.here,
     '그중 24시간 안 확인': m.fresh,
   };
+}
+
+/** 하루 한 번(실적은 매일 15시 갱신 → 20시간 지났으면) 주문 실적을 받아 저장 */
+export async function ordersDaily() {
+  const r = (await db().execute(sql`SELECT updated_at FROM sync_state WHERE key = 'ordered_ids' AND updated_at > now() - interval '20 hours'`)) as unknown as unknown[];
+  if (r.length) return;
+  const o = await ordersCheck(30);
+  console.log('주문 실적:', JSON.stringify({ 주문줄: o.주문줄, '들어간 상품': o['들어간 상품(ctag)'], 'DB에 있음': o['우리 DB에 있음'] }));
 }

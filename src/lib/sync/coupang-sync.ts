@@ -255,9 +255,14 @@ function demand(): Promise<Demand> {
           const cur = count.get(k);
           count.set(k, { term: cur?.term ?? term, n: (cur?.n ?? 0) + n });
         }
+      // 12/21: 쿠팡 실적에서 판매로 이어진 상품(사람이 눌러 들어간 상품·주문 상품)을 맨 앞에 (scripts/orders.ts 가 매일 저장)
+      const sold = await db()
+        .execute(sql`SELECT value FROM sync_state WHERE key = 'ordered_ids'`)
+        .then((r) => JSON.parse((r as unknown as { value: string }[])[0]?.value ?? '[]') as string[])
+        .catch(() => [] as string[]);
       return {
         terms: [...count.values()].sort((a, b) => b.n - a.n).map((x) => x.term),
-        ids: Object.keys(d['사람이 본 상품(7일, 많은 순)'] ?? {}),
+        ids: [...new Set([...sold, ...Object.keys(d['사람이 본 상품(7일, 많은 순)'] ?? {})])],
       };
     } catch {
       return { terms: [], ids: [] };

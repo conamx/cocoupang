@@ -15,7 +15,7 @@ import { repairSearchPrices } from './repair-search-prices';
 import { repairOptions } from './repair-options';
 import { insertPosts } from './insert-posts';
 import { stats } from './stats';
-import { ordersCheck } from './orders';
+import { ordersCheck, ordersDaily } from './orders';
 import { fillDescriptions } from './fill-descriptions';
 import { inspect } from './inspect';
 import { repairPrelock } from './repair-prelock';
@@ -123,13 +123,15 @@ async function main() {
       const started = Date.now();
       console.log(`\n===== ${round}회차 ${new Date().toISOString()} =====`);
       try {
-        // 한 회차가 25분을 넘으면(어딘가 응답 없이 멈춤) 기다리지 않고 다음 회차로 → 매시간 수집이 끊기지 않게
+        // 한 회차가 50분을 넘으면(어딘가 응답 없이 멈춤) 기다리지 않고 다음 회차로 → 매시간 수집이 끊기지 않게
+        // (12/21 25→50분: 재확인 300번이면 회차가 약 40분 걸림)
         await Promise.race([
           (async () => {
             await runDaily(false); // 아침 수집 시간이 지났는데 오늘 아직 안 돌았으면
+            await ordersDaily().catch((e) => console.error('주문 실적 확인 실패:', (e as Error).message));
             await runHourly();
           })(),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('25분 초과 — 다음 회차로')), 25 * 60_000)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('50분 초과 — 다음 회차로')), 50 * 60_000)),
         ]);
       } catch (e) {
         console.error('이번 회차 실패:', (e as Error).message);
