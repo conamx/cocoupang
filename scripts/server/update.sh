@@ -104,14 +104,15 @@ PY
     echo "Exa 조절 넣기 실패 → 원래 설정으로 되돌림"
   fi
 fi
-# 12/20: 브라우저로 꾸민 수집기(그림·글꼴은 안 받고 페이지만 수천 개, 한 IP 대역)도 CPU 모자랄 때만 같이 늦춤
-# shortcut: IP 대역을 손으로 적음, 대역이 바뀌면 crawl-stats "서버 자원"의 '많이 연 브라우저' 보고 고치기
+# 12/20: 브라우저로 꾸민 수집기(그림·글꼴은 안 받고 페이지만 수천 개)도 CPU 모자랄 때만 같이 늦춤
+# 12/21: IP 대역이 하루 만에 바뀌어서(23.26.47 → 23.27.243 등) 대신 "PC 크롬인데 한국어 설정이 없음"으로 가림
+#        (한국 쇼핑 사이트라 실제 사람은 거의 다 ko. 영어로 쓰는 사람도 CPU 막힐 때만 잠깐 늦춰질 뿐)
 if [ -f "$CF" ] && grep -q 'respond @exa_throttle 429' "$CF" && ! grep -q 'fake_throttle' "$CF" && [ ! -f "$SDIR/no-fake-throttle" ]; then
   cp "$CF" "$CF.bak-fake"
   python3 - "$CF" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
-blk = ("\t@fake_throttle {\n\t\tremote_ip 23.26.47.0/24 222.141.5.0/24\n\t\tfile {\n\t\t\troot /var/lib/shareinfo-flags\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
+blk = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh).*Chrome/\n\t\tnot header_regexp lang Accept-Language (?i)ko\n\t\tfile {\n\t\t\troot /var/lib/shareinfo-flags\n\t\t\ttry_files /throttle-exa\n\t\t}\n\t}\n"
        "\theader @fake_throttle Retry-After 1800\n\trespond @fake_throttle 429\n")
 s = s.replace("\trespond @exa_throttle 429\n", "\trespond @exa_throttle 429\n" + blk, 1)
 open(p, "w").write(s)
@@ -121,6 +122,16 @@ PY
   else
     cp "$CF.bak-fake" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-throttle"
   fi
+fi
+if [ -f "$CF" ] && grep -q 'remote_ip 23.26.47.0/24 222.141.5.0/24' "$CF" && [ ! -f "$SDIR/no-fake-lang" ]; then
+  cp "$CF" "$CF.bak-fake2"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("\t\tremote_ip 23.26.47.0/24 222.141.5.0/24\n", "\t\theader_regexp fua User-Agent (Windows.NT|Macintosh).*Chrome/\n\t\tnot header_regexp lang Accept-Language (?i)ko\n")
+open(p, "w").write(s)
+PY
+  caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "꾸민 수집기 기준 바꿈" || { cp "$CF.bak-fake2" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-lang"; }
 fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
