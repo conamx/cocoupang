@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 
-type OrderRow = { date?: string; subId?: string; productId?: number | string; productName?: string; quantity?: number; categoryName?: string };
+type OrderRow = { date?: string; subId?: string; addtag?: string; ctag?: string; subParam?: string; productId?: number | string; productName?: string; quantity?: number; categoryName?: string };
 
 async function report<T>(path: string, params: Record<string, string | number>): Promise<T> {
   const query = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
@@ -63,6 +63,7 @@ export async function ordersCheck(days = 30) {
     날짜별: count((r) => String(r.date ?? '-')),
     분류별: count((r) => r.categoryName ?? '-'),
     subId별: count((r) => r.subId || '(없음)'),
+    '링크 종류(addtag/ctag/subParam)별': count((r) => [r.addtag, r.ctag, r.subParam].map((x) => x || '-').join(' / ')),
     서로다른상품: ids.length,
     '우리 DB에 있음': m.here,
     '그중 24시간 안 확인': m.fresh,
