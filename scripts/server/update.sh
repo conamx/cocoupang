@@ -140,7 +140,7 @@ if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'ua_keep2' "$CF
   python3 - "$CF" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
-new = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh).*Chrome/\n"
+new = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh|X11).*Chrome/\n"
        "\t\tnot header_regexp lang Accept-Language (?i)ko\n"
        "\t\tnot header_regexp ua_keep2 User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot|lighthouse)\n\t}\n")
 s = re.sub(r"\t@fake_throttle \{\n.*?\n\t\}\n", lambda m: new, s, count=1, flags=re.S)
@@ -151,6 +151,13 @@ PY
   else
     cp "$CF.bak-fake3" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-always"
   fi
+fi
+# 12/21: 리눅스 PC 크롬(X11)으로 바꿔 온 수집기도 같은 기준. 안드로이드 폰은 X11 이 없어 통과. 사용자 동의 받음
+if [ -f "$CF" ] && grep -q 'fua User-Agent (Windows.NT|Macintosh).\*Chrome/' "$CF" && [ ! -f "$SDIR/no-fake-linux" ]; then
+  cp "$CF" "$CF.bak-fake4"
+  sed -i 's#fua User-Agent (Windows.NT|Macintosh).\*Chrome/#fua User-Agent (Windows.NT|Macintosh|X11).*Chrome/#' "$CF"
+  caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "리눅스 크롬 수집기도 늦춤" \
+    || { cp "$CF.bak-fake4" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-linux"; }
 fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
