@@ -161,6 +161,27 @@ if [ -n "$P" ]; then
   renice -n 19 -p $(pgrep -x oci-wlp) >/dev/null 2>&1 || true
 fi
 rm -f /var/lib/blog-header/diag.txt  # 12/19 임시 진단 파일 (공개 주소라 지움)
+# 12/21: 디스크가 저절로 안 차게 — 하루 한 번
+#  - 시스템 기록(journal)은 300MB 까지 (기본은 디스크의 10%=4GB 까지 커짐)
+#  - 상품·품목 페이지 저장본 중 30일 동안 다시 안 만들어진 것(=한 달 넘게 아무도 안 본 페이지)은 지움.
+#    이 페이지들은 미리 만든 게 아니라 누가 볼 때 만들어 저장하는 것(6시간마다 새로)이라 지워도 다음 방문 때 다시 만들어짐
+#  - 남는 패키지(apt) 내려받기 보관분도 비움 (npm 보관분은 배포를 빠르게 하려고 둠)
+JD=/etc/systemd/journald.conf.d/size.conf
+if [ ! -f "$JD" ]; then
+  mkdir -p "$(dirname "$JD")" && printf '[Journal]\nSystemMaxUse=300M\n' > "$JD" && systemctl restart systemd-journald || true
+fi
+if [ -z "$(find "$SDIR/disk-clean.stamp" -mmin -1380 2>/dev/null)" ]; then
+  touch "$SDIR/disk-clean.stamp"
+  APP="$(readlink -f "$BASE/current")/.next/server/app/coupang"
+  if [ -d "$APP" ]; then
+    # 상품 페이지(이름 끝이 -상품번호)와 품목 페이지(k/)만. 하락·카테고리처럼 빌드 때 만드는 페이지는 안 건드림
+    n=$( { nice -n 19 find "$APP" -maxdepth 1 -type f -mtime +30 -regextype posix-extended -regex '.*-[0-9]{5,}\.(html|rsc|meta)' -print -delete
+           [ ! -d "$APP/k" ] || nice -n 19 find "$APP/k" -type f -mtime +30 -regextype posix-extended -regex '.*\.(html|rsc|meta)' -print -delete; true; } 2>/dev/null | wc -l)
+  fi
+  apt-get clean -qq 2>/dev/null || true
+  echo "$(date -u +%m-%dT%H:%M) 정리: 오래된 페이지 저장본 ${n:-0}개 · 디스크 $(df -h / | awk 'NR==2{print $3"/"$2" ("$5")"}')" >> "$SDIR/disk-clean.log"
+  tail -n 30 "$SDIR/disk-clean.log" > "$SDIR/disk-clean.tmp" && mv "$SDIR/disk-clean.tmp" "$SDIR/disk-clean.log"
+fi
 # 12/15: 네이버 블로그 상단 시세판 (claude/blog-header 브랜치 — 사이트 코드와 별개, main 에 합치지 않음)
 #        브랜치에 새 커밋이 오면 받아서 그 안의 install.sh 실행. 실패하면 1시간 뒤 다시 (Caddy 를 5분마다 건드리지 않게)
 BH=$(git ls-remote "$REPO" refs/heads/claude/blog-header 2>/dev/null | cut -f1 || true)
@@ -188,6 +209,7 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   # 12/19: 오라클이 CPU 를 빼앗는지(steal), 봇 늦춤이 켜졌는지, 최근 하루 기록
   { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐) · 늦춤 규칙 $(grep -c "_throttle {" "$CF" 2>/dev/null)개"
     journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
+    echo "디스크 정리 기록:"; tail -3 "$SDIR/disk-clean.log" 2>/dev/null
     # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
     tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'
 import sys, json, collections as C
