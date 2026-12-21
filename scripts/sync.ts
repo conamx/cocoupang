@@ -15,6 +15,7 @@ import { repairSearchPrices } from './repair-search-prices';
 import { repairOptions } from './repair-options';
 import { insertPosts } from './insert-posts';
 import { stats } from './stats';
+import { ordersCheck } from './orders';
 import { fillDescriptions } from './fill-descriptions';
 import { inspect } from './inspect';
 import { repairPrelock } from './repair-prelock';
@@ -173,6 +174,8 @@ async function main() {
     console.log(await indexNowAll());
   } else if (job === 'stats') {
     console.log(JSON.stringify(await stats(), null, 2));
+  } else if (job === 'orders') {
+    console.log(JSON.stringify(await ordersCheck(30), null, 2));
   } else if (job === 'posts-dry' || job === 'posts') {
     // 정보글 넣기 (posts-dry = 확인만). 발행일이 지난 글은 바로, 나머지는 그날 오전 9시에 자동 공개
     // posts: 24시간 안에 공개할 글만 넣음 / posts-dry: 앞으로 30일 치를 미리 확인

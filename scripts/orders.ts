@@ -1,0 +1,70 @@
+/**
+ * 쿠팡 파트너스 실적(주문) 확인 — /reports/orders (시간당 500회 한도, 실적은 매일 15시 갱신).
+ * 공개 저장소라 Actions 기록에 금액·상품명은 안 남기고 개수만 출력. 주문된 상품번호는 sync_state 'ordered_ids' 에 저장.
+ * shortcut: 서명 코드를 src/lib/coupang.ts 에서 복사함 (그 파일을 고치면 사이트가 다시 빌드돼서), 사이트 코드 배포 때 call() 을 export 해 합치기
+ */
+import crypto from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { db } from '@/db/client';
+
+type OrderRow = { date?: string; subId?: string; productId?: number | string; productName?: string; quantity?: number; categoryName?: string };
+
+async function report<T>(path: string, params: Record<string, string | number>): Promise<T> {
+  const query = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
+  const full = `/v2/providers/affiliate_open_api/apis/openapi/v1${path}`;
+  const iso = new Date().toISOString();
+  const dt = iso.slice(2, 4) + iso.slice(5, 7) + iso.slice(8, 10) + 'T' + iso.slice(11, 13) + iso.slice(14, 16) + iso.slice(17, 19) + 'Z';
+  const sig = crypto.createHmac('sha256', process.env.COUPANG_SECRET_KEY!).update(dt + 'GET' + full + query).digest('hex');
+  const res = await fetch(`https://api-gateway.coupang.com${full}?${query}`, {
+    headers: {
+      Authorization: `CEA algorithm=HmacSHA256, access-key=${process.env.COUPANG_ACCESS_KEY}, signed-date=${dt}, signature=${sig}`,
+      'Content-Type': 'application/json;charset=UTF-8',
+    },
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`coupang ${res.status} ${path}: ${text.slice(0, 200)}`);
+  const json = JSON.parse(text) as { rCode?: string; rMessage?: string; data?: T };
+  if (json.rCode && json.rCode !== '0') throw new Error(`coupang rCode ${json.rCode}: ${json.rMessage}`);
+  return json.data as T;
+}
+
+const ymd = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, '');
+
+/** 최근 days 일 주문 (한 번에 최대 30일) */
+export async function fetchOrders(days = 30): Promise<OrderRow[]> {
+  const end = new Date();
+  const start = new Date(end.getTime() - (days - 1) * 86400_000);
+  const rows: OrderRow[] = [];
+  for (let page = 0; page < 20; page++) {
+    const data = await report<OrderRow[] | { data?: OrderRow[] }>('/reports/orders', { startDate: ymd(start), endDate: ymd(end), page });
+    const list = Array.isArray(data) ? data : (data?.data ?? []);
+    if (!list.length) break;
+    rows.push(...list);
+  }
+  return rows;
+}
+
+export async function ordersCheck(days = 30) {
+  const rows = await fetchOrders(days);
+  const count = (f: (r: OrderRow) => string) =>
+    Object.fromEntries(Object.entries(rows.reduce<Record<string, number>>((m, r) => ((m[f(r)] = (m[f(r)] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]));
+  const ids = [...new Set(rows.map((r) => String(r.productId ?? '')).filter(Boolean))];
+  const arr = sql`ARRAY[${sql.join((ids.length ? ids : ['-']).map((x) => sql`${x}`), sql`, `)}]::text[]`;
+  const [m] = (await db().execute(sql`
+    SELECT count(*)::int AS here, count(*) FILTER (WHERE updated_at > now() - interval '24 hours')::int AS fresh
+    FROM products WHERE id = ANY(${arr})`)) as unknown as { here: number; fresh: number }[];
+  await db().execute(sql`
+    INSERT INTO sync_state (key, value, updated_at) VALUES ('ordered_ids', ${JSON.stringify(ids)}::text, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`);
+  return {
+    기간: `${days}일`,
+    주문줄: rows.length,
+    필드: rows[0] ? Object.keys(rows[0]) : [],
+    날짜별: count((r) => String(r.date ?? '-')),
+    분류별: count((r) => r.categoryName ?? '-'),
+    subId별: count((r) => r.subId || '(없음)'),
+    서로다른상품: ids.length,
+    '우리 DB에 있음': m.here,
+    '그중 24시간 안 확인': m.fresh,
+  };
+}
