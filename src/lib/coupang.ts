@@ -117,7 +117,7 @@ export async function fetchGoldboxRaw(): Promise<unknown[]> {
   return (await call<unknown[]>('GET', `${BASE}/products/goldbox`, { subId: subId() })) ?? [];
 }
 
-/** 키워드 검색 (limit 최대 10). 검색 API 한도: 분당 50회 (쿠팡 파트너스 문서, 12/21 확인) */
+/** 키워드 검색 (limit 최대 10). 검색 API는 시간당 호출 제한이 있으니 키워드 수를 조절하세요. */
 export async function searchProducts(keyword: string, limit = 10): Promise<CoupangItem[] | null> {
   if (!hasCoupangKeys()) return null;
   const data = await call<{ productData?: RawItem[] }>('GET', `${BASE}/products/search`, {
