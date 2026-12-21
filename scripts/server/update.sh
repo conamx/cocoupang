@@ -133,6 +133,25 @@ open(p, "w").write(s)
 PY
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "꾸민 수집기 기준 바꿈" || { cp "$CF.bak-fake2" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-lang"; }
 fi
+# 12/21: 꾸민 수집기(PC 크롬·한국어 설정 없음, 하루 1만 페이지 넘게 긁어 감)는 CPU 와 상관없이 항상 429 "나중에 다시".
+#        사람·네이버·구글·챗GPT·구글 페이지 속도 측정(lighthouse)은 통과. 사용자 동의 받음
+if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'ua_keep2' "$CF" && [ ! -f "$SDIR/no-fake-always" ]; then
+  cp "$CF" "$CF.bak-fake3"
+  python3 - "$CF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+new = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh).*Chrome/\n"
+       "\t\tnot header_regexp lang Accept-Language (?i)ko\n"
+       "\t\tnot header_regexp ua_keep2 User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot|lighthouse)\n\t}\n")
+s = re.sub(r"\t@fake_throttle \{\n.*?\n\t\}\n", lambda m: new, s, count=1, flags=re.S)
+open(p, "w").write(s)
+PY
+  if grep -q 'ua_keep2' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "꾸민 수집기 항상 늦춤"
+  else
+    cp "$CF.bak-fake3" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-always"
+  fi
+fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
   cp "$CF" "$CF.bak-bots"
