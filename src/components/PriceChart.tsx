@@ -27,11 +27,15 @@ export function PriceChart({
   }
   const kst = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
   // 마지막 기록 이후에 확인한 가격이 있으면 그 날짜까지 선을 이어 줌 (같은 가격이 계속돼도 '유지'가 보이게)
+  // 12/23: 같은 날 더 늦게 확인한 가격이 다르면 그 시각에 한 칸 더 (오늘 새벽 골드박스 6,800원 → 낮 11,940원인데 '지금 6,800'으로 보였음)
+  let tail: PricePoint | null = null;
   if (current) {
     const last = [...byDay.values()].pop();
     if (!last || kst(current.at) > kst(last.observedAt)) byDay.set(kst(current.at), { price: current.price, observedAt: current.at });
+    else if (Date.parse(current.at) > Date.parse(last.observedAt) && current.price !== last.price) tail = { price: current.price, observedAt: current.at };
   }
   const data = [...byDay.values()];
+  if (tail) data.push(tail);
   if (data.length === 0) return null;
   // 기록이 하루뿐이면 같은 가격으로 가로선 (오늘 처음 기록된 상품)
   if (data.length === 1) data.unshift({ ...data[0], observedAt: new Date(new Date(data[0].observedAt).getTime() - 3600_000).toISOString() });
@@ -147,7 +151,7 @@ export function PriceChart({
           {l.text}
         </span>
       ))}
-      <ChartHover points={dailyPoints(byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100, low: p.price === lowest }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
+      <ChartHover points={dailyPoints(tail ? new Map([...byDay, [kst(tail.observedAt), tail]]) : byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100, low: p.price === lowest }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
     </div>
   );
 }
