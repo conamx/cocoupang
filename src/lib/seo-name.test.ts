@@ -13,4 +13,5 @@ assert.equal(seoName('KitKat F1 초콜릿 3p'), 'KitKat F1 초콜릿 3p');
 assert.equal(seoName('피지 모락셀라 냄새제거 세탁세제 코튼향, 2.5L, 1개'), '피지 모락셀라 냄새제거 세탁세제 코튼향');
 assert.equal(seoName('[1+1]'), '[1+1]'); // 다 지워지면 원래 이름
 assert.ok(seoName('삼성전자 갤럭시 버즈3 프로 블루투스 이어폰 노이즈캔슬링 화이트').length <= 24);
+assert.equal(seoName('1초 퀵폴딩] 항공 등급 초경량 합금 휴대용 의자 카본티타늄 접이식 의자 초경량', 40), '항공 등급 초경량 합금 휴대용 의자 카본티타늄 접이식');
 console.log('seo-name ok');

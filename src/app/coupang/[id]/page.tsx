@@ -45,11 +45,6 @@ function optionRows(p: Product) {
     .sort((a, b) => a.price - b.price);
 }
 
-const headName = (name: string) => {
-  const h = name.split(',')[0].trim() || name;
-  return h.length > 42 ? h.slice(0, 41).trim() + '…' : h;
-};
-
 /**
  * 검색 결과에 보이는 제목·설명 — 12/23: 제목은 짧은 상품명(광고 문구 뺌) + 가격을 앞쪽에 (긴 상품명에 가격이 잘려 안 보였음),
  * 설명은 숫자로 시작 (검색 1위 가격 기록 사이트들처럼)
@@ -57,7 +52,7 @@ const headName = (name: string) => {
 function seoText(p: Product) {
   const s = priceStats(p);
   const short = seoName(p.name);
-  const name = headName(p.name);
+  const name = seoName(p.name, 40); // 설명용: 광고 문구 뺀 조금 긴 이름
   if (s.count < 2) {
     return {
       title: `${short} 쿠팡 가격 ${won(p.currentPrice)} · 가격 변동`,
