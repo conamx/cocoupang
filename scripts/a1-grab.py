@@ -70,4 +70,4 @@ except oci.exceptions.ServiceError as e:
             print(f"  한도 {v.name} ({v.scope_type}): {v.value} · 사용 {a.used} · 남음 {a.available}")
     sys.exit(1)
 print(f"A1 생성됨 ({ocpus}코어/{mem}GB, 디스크 {boot}GB)")
-print("done=true", file=open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a"))
+print(f"done=true\ncreated={ocpus}코어/{mem}GB", file=open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a"))
