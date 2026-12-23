@@ -159,6 +159,23 @@ if [ -f "$CF" ] && grep -q 'fua User-Agent (Windows.NT|Macintosh).\*Chrome/' "$C
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "리눅스 크롬 수집기도 늦춤" \
     || { cp "$CF.bak-fake4" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-linux"; }
 fi
+# 12/23: Exa 봇(ExaUser 시간당 4,800번)이 몰릴 때 CPU 부족이 겹침 → CPU 와 상관없이 항상 429. 사용자 동의 받음
+if [ -f "$CF" ] && grep -q 'respond @fake_throttle 429' "$CF" && ! grep -q 'exa_always' "$CF" && [ ! -f "$SDIR/no-exa-always" ]; then
+  cp "$CF" "$CF.bak-exa2"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+blk = ("\t@exa_always header_regexp exa User-Agent (?i)(exauser|exasearchbot|exa\\.ai)\n"
+       "\theader @exa_always Retry-After 1800\n\trespond @exa_always 429\n")
+s = s.replace("\trespond @fake_throttle 429\n", "\trespond @fake_throttle 429\n" + blk, 1)
+open(p, "w").write(s)
+PY
+  if grep -q 'exa_always' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "Exa 항상 늦춤"
+  else
+    cp "$CF.bak-exa2" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-exa-always"
+  fi
+fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
   cp "$CF" "$CF.bak-bots"
