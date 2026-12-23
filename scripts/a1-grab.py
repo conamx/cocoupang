@@ -3,7 +3,7 @@
 네트워크·SSH 키·가용 영역은 지금 쓰는 AMD 서버 것을 그대로 씀. 무료 한도(디스크 합계 200GB) 안에서만 만듦.
 공개 저장소라 로그에는 결과만 (OCID·IP·키는 안 찍음).
 """
-import os, sys
+import os, re, sys
 import oci
 
 cfg_text, key_text = os.environ.get("OCI_CONFIG", ""), os.environ.get("OCI_KEY", "")
@@ -56,6 +56,12 @@ try:
 except oci.exceptions.ServiceError as e:
     if "capacity" in (e.message or "").lower() or e.status in (429, 500, 503):
         print(f"자리 없음 ({e.status}) — 10분 뒤 다시"); sys.exit(0)
-    print(f"실패: {e.status} {e.code}"); sys.exit(1)
+    print(f"실패: {e.status} {e.code} — {re.sub(r'ocid1[.][\w.-]+', 'ocid…', e.message or '')}")
+    lim = oci.limits.LimitsClient(config)  # 어떤 한도에 걸렸는지 (숫자만)
+    for v in all_of(lim.list_limit_values, tenancy, service_name="compute").data:
+        if "a1" in v.name:
+            a = lim.get_resource_availability("compute", v.name, tenancy, availability_domain=v.availability_domain).data if v.scope_type == "AD" else lim.get_resource_availability("compute", v.name, tenancy).data
+            print(f"  한도 {v.name} ({v.scope_type}): {v.value} · 사용 {a.used} · 남음 {a.available}")
+    sys.exit(1)
 print(f"A1 생성됨 (4코어/24GB, 디스크 {boot}GB)")
 print("done=true", file=open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a"))
