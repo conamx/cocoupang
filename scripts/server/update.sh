@@ -141,7 +141,7 @@ if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'ua_keep2' "$CF
 import re, sys
 p = sys.argv[1]; s = open(p).read()
 new = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh|X11).*Chrome/\n"
-       "\t\tnot header_regexp lang Accept-Language (?i)ko\n\t\tnot header_regexp sfm Sec-Fetch-Mode .\n"
+       "\t\tnot header_regexp lang Accept-Language (?i)ko\n"
        "\t\tnot header_regexp ua_keep2 User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot|lighthouse)\n\t}\n")
 s = re.sub(r"\t@fake_throttle \{\n.*?\n\t\}\n", lambda m: new, s, count=1, flags=re.S)
 open(p, "w").write(s)
@@ -159,13 +159,16 @@ if [ -f "$CF" ] && grep -q 'fua User-Agent (Windows.NT|Macintosh).\*Chrome/' "$C
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "리눅스 크롬 수집기도 늦춤" \
     || { cp "$CF.bak-fake4" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-linux"; }
 fi
-# 12/23: 영어 설정 실제 사람은 통과 — 진짜 크롬은 페이지를 열 때 Sec-Fetch-Mode 를 항상 보내고, 꾸민 수집기는 안 보냄.
-#        한국어가 없고 + 이 표시도 없을 때만 429. 사용자 요청
-if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'Sec-Fetch-Mode' "$CF" && [ ! -f "$SDIR/no-fake-secfetch" ]; then
-  cp "$CF" "$CF.bak-fake5"
-  sed -i 's#^\(\t\tnot header_regexp lang Accept-Language (?i)ko\)$#\1\n\t\tnot header_regexp sfm Sec-Fetch-Mode .#' "$CF"
-  grep -q 'Sec-Fetch-Mode' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "영어 설정 사람은 통과" \
-    || { cp "$CF.bak-fake5" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-secfetch"; }
+# 12/23 에 넣었던 "영어 설정이라도 Sec-Fetch 보내면 통과" 예외는 12/24 에 없앰 — 위장 수집기가 Sec-Fetch 도 보내고 IP 를 수천 개로 돌림.
+#   사용자 요청: 영어 설정 데스크톱 크롬은 전부 429 (한국어 설정·검색봇·휴대폰은 통과)
+if [ -f "$CF" ] && grep -q 'not header_regexp sfm Sec-Fetch-Mode' "$CF" && [ ! -f "$SDIR/no-fake-allen" ]; then
+  cp "$CF" "$CF.bak-fake7"
+  sed -i '/^\t\tnot header_regexp sfm Sec-Fetch-Mode \.$/d' "$CF"
+  if ! grep -q 'sfm Sec-Fetch-Mode' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "영어 설정 데스크톱 크롬 전부 늦춤"
+  else
+    cp "$CF.bak-fake7" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-allen"
+  fi
 fi
 # 12/23: Exa 봇(ExaUser 시간당 4,800번)이 몰릴 때 CPU 부족이 겹침 → CPU 와 상관없이 항상 429. 사용자 동의 받음
 if [ -f "$CF" ] && grep -q 'respond @fake_throttle 429' "$CF" && ! grep -q 'exa_always' "$CF" && [ ! -f "$SDIR/no-exa-always" ]; then
