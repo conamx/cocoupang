@@ -14,6 +14,7 @@ import { ProductCard } from '@/components/ProductCard';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import type { Product, ProductOption } from '@/lib/types';
 import { optionLabel, unitPrice } from '@/lib/unit-price';
+import { seoName } from '@/lib/seo-name';
 
 // 6시간마다 갱신 (방문 시 저장된 페이지를 바로 보여주고 뒤에서 새로 만듦) — 가격은 매시간 수집.
 // 넷리파이 때는 비용 때문에 하루였음 → 11/24 오라클 서버로 옮겨 6시간으로 (보이는 가격이 덜 묵게)
@@ -49,19 +50,25 @@ const headName = (name: string) => {
   return h.length > 42 ? h.slice(0, 41).trim() + '…' : h;
 };
 
-/** 검색 결과에 보이는 제목·설명 — 가격 숫자를 앞에 (클릭률) */
+/**
+ * 검색 결과에 보이는 제목·설명 — 12/23: 제목은 짧은 상품명(광고 문구 뺌) + 가격을 앞쪽에 (긴 상품명에 가격이 잘려 안 보였음),
+ * 설명은 숫자로 시작 (검색 1위 가격 기록 사이트들처럼)
+ */
 function seoText(p: Product) {
   const s = priceStats(p);
+  const short = seoName(p.name);
   const name = headName(p.name);
   if (s.count < 2) {
     return {
-      title: `${name} 쿠팡 가격 ${won(p.currentPrice)}, 가격 변동 기록`,
-      description: `${name} 쿠팡 가격 ${won(p.currentPrice)} (${md(s.checkedAt)} 기준). 가격이 바뀔 때마다 기록해 그래프로 보여 드려요.`,
+      title: `${short} 쿠팡 가격 ${won(p.currentPrice)} · 가격 변동`,
+      description: `지금 ${won(p.currentPrice)} (${md(s.checkedAt)} 확인) — ${name} 쿠팡 가격을 바뀔 때마다 기록해 그래프로 보여 드려요.`,
     };
   }
+  const hist = [...p.history].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+  const changes = hist.filter((h, i) => i > 0 && h.price !== hist[i - 1].price).length;
   return {
-    title: `${name} 최저가 ${won(s.low.price)}, 쿠팡 가격 변동`,
-    description: `${name} 지금 ${won(p.currentPrice)} · 최저 ${won(s.low.price)}(${md(s.low.at)}) · 평균 ${won(s.avg)}. ${s.days}일간 쿠팡 가격 그래프.`,
+    title: `${short} 최저가 ${won(s.low.price)} · 쿠팡 가격 변동`,
+    description: `역대 최저 ${won(s.low.price)}(${md(s.low.at)}) · 지금 ${won(p.currentPrice)} · 평균 ${won(s.avg)}${changes ? ` · ${s.days}일간 가격 ${changes}번 바뀜` : ''} — ${name} 쿠팡 가격 그래프.`,
   };
 }
 
