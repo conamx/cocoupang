@@ -44,8 +44,27 @@ export async function fetchOrders(days = 30): Promise<OrderRow[]> {
   return rows;
 }
 
+type ClickRow = { date?: string; ctag?: string; click?: number | string };
+
+/** 최근 days 일 클릭 (/reports/clicks, 주문과 같은 기간·쪽 방식). 날짜별 클릭 수 합계 + 눌린 상품 수만 돌려줌 */
+export async function clicksByDay(days = 30) {
+  const end = new Date();
+  const start = new Date(end.getTime() - (days - 1) * 86400_000);
+  const rows: ClickRow[] = [];
+  for (let page = 0; page < 20; page++) {
+    const data = await report<ClickRow[] | { data?: ClickRow[] }>('/reports/clicks', { startDate: ymd(start), endDate: ymd(end), page });
+    const list = Array.isArray(data) ? data : (data?.data ?? []);
+    if (!list.length) break;
+    rows.push(...list);
+  }
+  const byDay: Record<string, number> = {};
+  for (const r of rows) byDay[String(r.date ?? '-')] = (byDay[String(r.date ?? '-')] ?? 0) + Number(r.click ?? 0);
+  return { 날짜별: Object.fromEntries(Object.entries(byDay).sort()), '눌린 상품 수': new Set(rows.map((r) => r.ctag).filter(Boolean)).size };
+}
+
 export async function ordersCheck(days = 30) {
   const rows = await fetchOrders(days);
+  const clicks = await clicksByDay(days).catch((e) => ({ 오류: (e as Error).message.slice(0, 160) }));
   const count = (f: (r: OrderRow) => string) =>
     Object.fromEntries(Object.entries(rows.reduce<Record<string, number>>((m, r) => ((m[f(r)] = (m[f(r)] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]));
   const ids = [...new Set(rows.map((r) => String(r.productId ?? '')).filter(Boolean))];
@@ -71,6 +90,7 @@ export async function ordersCheck(days = 30) {
     '들어간 상품(ctag)': entry.length,
     '우리 DB에 있음': m.here,
     '그중 24시간 안 확인': m.fresh,
+    클릭: clicks,
   };
 }
 
@@ -79,5 +99,5 @@ export async function ordersDaily() {
   const r = (await db().execute(sql`SELECT updated_at FROM sync_state WHERE key = 'ordered_ids' AND updated_at > now() - interval '20 hours'`)) as unknown as unknown[];
   if (r.length) return;
   const o = await ordersCheck(30);
-  console.log('주문 실적:', JSON.stringify({ 주문줄: o.주문줄, '들어간 상품': o['들어간 상품(ctag)'], 'DB에 있음': o['우리 DB에 있음'] }));
+  console.log('주문 실적:', JSON.stringify({ 주문줄: o.주문줄, '들어간 상품': o['들어간 상품(ctag)'], 'DB에 있음': o['우리 DB에 있음'], 클릭: o.클릭 }));
 }
