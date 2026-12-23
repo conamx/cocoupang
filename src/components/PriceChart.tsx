@@ -73,8 +73,18 @@ export function PriceChart({
     const [, m, dd] = kst(new Date(t).toISOString()).split('-');
     return `${+m}/${+dd}`;
   };
+  // 12/23: 매주 월요일(한국 0시)에 눈금+세로 보조선 — 고르게 나누면 8·9일 간격이 섞여 읽기 어려웠음. 주가 많으면 2·3주 간격
+  const k0 = new Date(t0 + 9 * 3600_000);
+  let mon = Date.UTC(k0.getUTCFullYear(), k0.getUTCMonth(), k0.getUTCDate()) - ((k0.getUTCDay() + 6) % 7) * DAY - 9 * 3600_000;
+  if (mon < t0) mon += 7 * DAY;
+  const weeks: number[] = [];
+  for (let t = mon; t <= t1; t += 7 * DAY) weeks.push(t);
+  const step = Math.ceil(weeks.length / (compact ? 4 : 7));
+  const weekly = weeks.length >= 2;
   const n = Math.max(1, Math.min(compact ? 3 : 5, Math.round((t1 - t0) / DAY)));
-  const ticks = [...new Map(Array.from({ length: n + 1 }, (_, i) => t0 + ((t1 - t0) * i) / n).map((t) => [md(t), t])).entries()];
+  const ticks = weekly
+    ? weeks.filter((_, i) => i % step === 0).map((t) => [md(t), t] as [string, number])
+    : [...new Map(Array.from({ length: n + 1 }, (_, i) => t0 + ((t1 - t0) * i) / n).map((t) => [md(t), t])).entries()];
   // 가장 쌌던 가격 (가격이 한 번이라도 바뀐 상품만) — 그 가격으로 내려온 날 빨간 점, 툴팁에 '최저'
   const lowest = mn.price !== mx.price ? mn.price : null;
   const lows = pts.filter((p, i) => i < pts.length - 1 && p.price === lowest && pts[i - 1]?.price !== lowest);
@@ -89,6 +99,11 @@ export function PriceChart({
           <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
         </linearGradient>
       </defs>
+      {!mini &&
+        weekly &&
+        ticks.map(([label, t]) => (
+          <line key={`g${label}`} x1={X(new Date(t).toISOString())} x2={X(new Date(t).toISOString())} y1={padT} y2={h - padB} className="stroke-gray-200 dark:stroke-gray-800" strokeWidth={1} />
+        ))}
       <path d={`${d}V${h - padB}H${pts[0].x.toFixed(1)}Z`} fill={`url(#${id})`} />
       {!mini && avg !== undefined && avg > lo && avg < hi && (
         <>
@@ -116,18 +131,22 @@ export function PriceChart({
           </text>
         ))}
       {!mini &&
-        ticks.map(([label, t], i) => (
+        ticks.map(([label, t], i) => {
+          const x = X(new Date(t).toISOString());
+          const anchor = weekly ? (x < 20 ? 'start' : x > w - 20 ? 'end' : 'middle') : i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle';
+          return (
           <text
             key={label}
-            x={X(new Date(t).toISOString())}
+            x={x}
             y={h - 5}
-            textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'}
+            textAnchor={anchor}
             fontSize={11}
             className="fill-gray-400"
           >
             {label}
           </text>
-        ))}
+          );
+        })}
     </svg>
   );
   if (mini) return svg;
