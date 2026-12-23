@@ -1,0 +1,28 @@
+name: A1 자리 잡기 (오라클 무료)
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: a1-grab
+  cancel-in-progress: false
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q oci
+      - id: try
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+        run: python3 scripts/a1-grab.py
+      # 만들었으면(또는 이미 있으면) 이 작업은 끔
+      - if: steps.try.outputs.done == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable a1-grab.yml -R "${{ github.repository }}"
