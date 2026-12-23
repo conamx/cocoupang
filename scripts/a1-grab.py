@@ -1,5 +1,5 @@
 """
-오라클 무료 A1(4코어·24GB) 자리 잡기 (12/23). 깃허브 Actions 가 10분마다 실행 — 자리 나면 한 대 만들고 끝.
+오라클 무료 A1(한도만큼, 최대 4코어·24GB) 자리 잡기 (12/23). 깃허브 Actions 가 10분마다 실행 — 자리 나면 한 대 만들고 끝.
 네트워크·SSH 키·가용 영역은 지금 쓰는 AMD 서버 것을 그대로 씀. 무료 한도(디스크 합계 200GB) 안에서만 만듦.
 공개 저장소라 로그에는 결과만 (OCID·IP·키는 안 찍음).
 """
@@ -45,11 +45,17 @@ att = all_of(compute.list_vnic_attachments, ref.compartment_id, instance_id=ref.
 subnet = vnet.get_vnic(att.vnic_id).data.subnet_id
 img = compute.list_images(ref.compartment_id, operating_system="Canonical Ubuntu", operating_system_version="24.04",
                           shape="VM.Standard.A1.Flex", sort_by="TIMECREATED", sort_order="DESC").data[0]
+# 계정마다 A1 한도가 다름 (이 계정은 2코어/12GB) → 남은 한도만큼, 최대 4코어/24GB
+lim = oci.limits.LimitsClient(config)
+avail = lambda n: int(lim.get_resource_availability("compute", n, tenancy).data.available or 0)
+ocpus, mem = min(4, avail("standard-a1-core-regional-count")), min(24, avail("standard-a1-memory-regional-count"))
+if ocpus < 1 or mem < 6:
+    print(f"A1 한도 없음 ({ocpus}코어/{mem}GB)"); sys.exit(1)
 M = oci.core.models
 try:
     compute.launch_instance(M.LaunchInstanceDetails(
         availability_domain=ref.availability_domain, compartment_id=ref.compartment_id, display_name="shareinfo-a1",
-        shape="VM.Standard.A1.Flex", shape_config=M.LaunchInstanceShapeConfigDetails(ocpus=4, memory_in_gbs=24),
+        shape="VM.Standard.A1.Flex", shape_config=M.LaunchInstanceShapeConfigDetails(ocpus=ocpus, memory_in_gbs=mem),
         source_details=M.InstanceSourceViaImageDetails(image_id=img.id, boot_volume_size_in_gbs=boot),
         create_vnic_details=M.CreateVnicDetails(subnet_id=subnet, assign_public_ip=True),
         metadata={"ssh_authorized_keys": ref.metadata.get("ssh_authorized_keys", "")}))
@@ -57,11 +63,11 @@ except oci.exceptions.ServiceError as e:
     if "capacity" in (e.message or "").lower() or e.status in (429, 500, 503):
         print(f"자리 없음 ({e.status}) — 10분 뒤 다시"); sys.exit(0)
     print(f"실패: {e.status} {e.code} — {re.sub(r'ocid1[.][\w.-]+', 'ocid…', e.message or '')}")
-    lim = oci.limits.LimitsClient(config)  # 어떤 한도에 걸렸는지 (숫자만)
+    # 어떤 한도에 걸렸는지 (숫자만)
     for v in all_of(lim.list_limit_values, tenancy, service_name="compute").data:
         if "a1" in v.name:
             a = lim.get_resource_availability("compute", v.name, tenancy, availability_domain=v.availability_domain).data if v.scope_type == "AD" else lim.get_resource_availability("compute", v.name, tenancy).data
             print(f"  한도 {v.name} ({v.scope_type}): {v.value} · 사용 {a.used} · 남음 {a.available}")
     sys.exit(1)
-print(f"A1 생성됨 (4코어/24GB, 디스크 {boot}GB)")
+print(f"A1 생성됨 ({ocpus}코어/{mem}GB, 디스크 {boot}GB)")
 print("done=true", file=open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a"))
