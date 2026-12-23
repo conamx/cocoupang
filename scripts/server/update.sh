@@ -291,7 +291,7 @@ for l in sys.stdin:
     except Exception: continue
     ua = (h.get("User-Agent") or [""])[0]
     if not ua or any(b in ua.lower() for b in bot): continue
-    rows[ua].append((r.get("remote_ip", ""), r.get("uri", ""), (h.get("Referer") or [""])[0], (h.get("Accept-Language") or [""])[0][:12], bool(h.get("Sec-Fetch-Mode")), j.get("status")))
+    rows[ua].append((r.get("remote_ip", ""), r.get("uri", ""), (h.get("Referer") or [""])[0], (h.get("Accept-Language") or [""])[0][:12], bool(h.get("Sec-Fetch-Mode")), j.get("status"), ",".join(sorted(k for k in h if k not in ("Cookie", "Referer")))))
     if not r.get("uri", "").startswith("/_next/"): pages[ua] += 1
 for ua, n in pages.most_common(2):
     rs = rows[ua]; ips = C.Counter(".".join(x[0].split(".")[:3]) + ".*" for x in rs)
@@ -299,6 +299,8 @@ for ua, n in pages.most_common(2):
     print(f"  요청 {len(rs)} · 페이지 {n} · IP {len(set(x[0] for x in rs))}개 · 대역 {ips.most_common(3)}")
     print(f"  그림·글꼴·스크립트 받음 {sum(x[1].startswith('/_next/static') for x in rs)} · 들어온 곳 있음 {sum(bool(x[2]) for x in rs)} · 언어 {C.Counter(x[3] for x in rs).most_common(2)}")
     print(f"  진짜 브라우저 표시(Sec-Fetch) {sum(x[4] for x in rs)} · 429 받음 {sum(x[5] == 429 for x in rs)}")
+    # 12/24: 위장 수집기와 진짜 크롬을 가를 헤더 찾기 — 페이지 요청이 보낸 헤더 이름 묶음 (많은 순 2개)
+    for hs, c in C.Counter(x[6] for x in rs if not x[1].startswith("/_next/")).most_common(2): print(f"  헤더 {c}번: {hs[:400]}")
 PY
 )" || true
     free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
