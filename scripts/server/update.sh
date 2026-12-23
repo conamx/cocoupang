@@ -184,6 +184,26 @@ PY
     cp "$CF.bak-exa2" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-exa-always"
   fi
 fi
+# 12/23: 위장 수집기(맥 크롬·영어, 시간당 4,000번, 그림·글꼴 안 받음)가 Sec-Fetch 도 보내서 위 예외로 통과함
+#        → 그 데이터센터 대역만 429 (한국어 설정·검색봇은 통과). 다른 대역으로 옮기면 서버 자원 진단의 '대역'을 보고 추가
+if [ -f "$CF" ] && grep -q 'respond @exa_always 429' "$CF" && ! grep -q 'fake_ip' "$CF" && [ ! -f "$SDIR/no-fake-ip" ]; then
+  cp "$CF" "$CF.bak-fake6"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+blk = ("\t@fake_ip {\n\t\tremote_ip 23.27.243.0/24 23.26.61.0/24 168.199.145.0/24\n"
+       "\t\tnot header_regexp lang3 Accept-Language (?i)ko\n"
+       "\t\tnot header_regexp ua_keep3 User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot|lighthouse)\n\t}\n"
+       "\theader @fake_ip Retry-After 1800\n\trespond @fake_ip 429\n")
+s = s.replace("\trespond @exa_always 429\n", "\trespond @exa_always 429\n" + blk, 1)
+open(p, "w").write(s)
+PY
+  if grep -q 'fake_ip' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "위장 수집기 대역 늦춤"
+  else
+    cp "$CF.bak-fake6" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-ip"
+  fi
+fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
   cp "$CF" "$CF.bak-bots"
