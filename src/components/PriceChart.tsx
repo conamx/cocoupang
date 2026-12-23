@@ -95,6 +95,21 @@ export function PriceChart({
   // 지금 가격 글씨는 점 아래(자리 없거나 최저 글씨와 겹치면 위)
   const endBelow = end.y + 18 < h - padB + 4 && !(lowest !== null && !endIsLow && end.x - mn.x < 90 && mn.y > end.y - 20);
 
+  // 12/23: 글씨는 SVG 가 아니라 HTML 로 (SVG 글씨는 그래프 크기에 따라 늘었다 줄었다 하고 윈도우에서 흐릿·삐뚤게 보였음)
+  type Label = { x: number; y: number; anchor: 'start' | 'middle' | 'end'; text: string; cls: string };
+  const labels: Label[] = [];
+  if (!mini) {
+    if (avg !== undefined && avg > lo && avg < hi) labels.push({ x: padL + 2, y: Y(avg) - 4, anchor: 'start', text: `평균 ${won(Math.round(avg))}`, cls: 'text-[11px] text-gray-400' });
+    if (lowest !== null && !endIsLow) labels.push({ x: labelX(mn.x), y: mn.y + 19, anchor: 'middle', text: `최저 ${won(mn.price)}`, cls: 'text-[13px] font-bold text-red-500' });
+    if (lowest !== null && !endIsHigh) labels.push({ x: labelX(mx.x), y: mx.y - 9, anchor: 'middle', text: `최고 ${won(mx.price)}`, cls: 'text-[13px] font-bold text-gray-700 dark:text-gray-200' });
+    labels.push({ x: w - padR, y: endBelow ? end.y + 19 : end.y - 9, anchor: 'end', text: endLabel, cls: `text-[13px] font-bold ${endIsLow ? 'text-red-500' : 'text-blue-600 dark:text-blue-400'}` });
+    ticks.forEach(([label, t], i) => {
+      const x = X(new Date(t).toISOString());
+      const anchor = weekly ? (x < 20 ? 'start' : x > w - 20 ? 'end' : 'middle') : i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle';
+      labels.push({ x, y: h - 5, anchor, text: label, cls: 'text-[11px] text-gray-400' });
+    });
+  }
+
   const svg = (
     <svg viewBox={`0 0 ${w} ${h}`} className={mini ? 'w-full' : 'block w-full'} role="img" aria-label="날짜별 쿠팡 판매가 그래프">
       <defs>
@@ -115,54 +130,23 @@ export function PriceChart({
         </>
       )}
       <path d={d} fill="none" className="stroke-blue-600 dark:stroke-blue-400" strokeWidth={mini ? 2 : 2.2} strokeLinejoin="round" />
-      {/* 평균 글씨는 선 위에 (가격 선이 글씨를 가리지 않게) */}
-      {!mini && avg !== undefined && avg > lo && avg < hi && (
-        <text x={padL + 2} y={Y(avg) - 4} fontSize={10} className="fill-gray-400 stroke-white dark:stroke-gray-950" paintOrder="stroke" strokeWidth={3} strokeLinejoin="round">
-          평균 {won(Math.round(avg))}
-        </text>
-      )}
       {!mini && lowest !== null && !endIsLow && <circle cx={mn.x} cy={mn.y} r={4.5} className="fill-red-500 stroke-white dark:stroke-gray-950" strokeWidth={1.5} />}
       <circle cx={end.x} cy={end.y} r={mini ? 3.5 : 5} className={endIsLow && !mini ? 'fill-red-500 stroke-white dark:stroke-gray-950' : 'fill-blue-600 stroke-white dark:fill-blue-400 dark:stroke-gray-950'} strokeWidth={mini ? 0 : 1.5} />
-      {!mini &&
-        lowest !== null &&
-        [
-          !endIsLow && { p: mn, label: '최저', dy: 18 },
-          !endIsHigh && { p: mx, label: '최고', dy: -10 },
-        ]
-          .filter((x): x is { p: typeof mn; label: string; dy: number } => !!x)
-          .map(({ p, label, dy }) => (
-            <text key={label} x={labelX(p.x)} y={p.y + dy} textAnchor="middle" fontSize={12} fontWeight={700} className={`${label === '최저' ? 'fill-red-500' : 'fill-gray-600 dark:fill-gray-300'} stroke-white dark:stroke-gray-950`} paintOrder="stroke" strokeWidth={3} strokeLinejoin="round">
-              {label} {won(p.price)}
-            </text>
-          ))}
-      {!mini && (
-        <text x={w - padR} y={endBelow ? end.y + 18 : end.y - 10} textAnchor="end" fontSize={12} fontWeight={700} className={`${endIsLow ? 'fill-red-500' : 'fill-blue-600 dark:fill-blue-400'} stroke-white dark:stroke-gray-950`} paintOrder="stroke" strokeWidth={3} strokeLinejoin="round">
-          {endLabel}
-        </text>
-      )}
-      {!mini &&
-        ticks.map(([label, t], i) => {
-          const x = X(new Date(t).toISOString());
-          const anchor = weekly ? (x < 20 ? 'start' : x > w - 20 ? 'end' : 'middle') : i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle';
-          return (
-          <text
-            key={label}
-            x={x}
-            y={h - 5}
-            textAnchor={anchor}
-            fontSize={11}
-            className="fill-gray-400"
-          >
-            {label}
-          </text>
-          );
-        })}
     </svg>
   );
   if (mini) return svg;
   return (
     <div className="relative select-none">
       {svg}
+      {labels.map((l) => (
+        <span
+          key={l.text}
+          className={`pointer-events-none absolute whitespace-nowrap leading-none tabular-nums [text-shadow:0_0_3px_#fff,0_0_3px_#fff] dark:[text-shadow:0_0_3px_#030712,0_0_3px_#030712] ${l.cls}`}
+          style={{ left: `${(l.x / w) * 100}%`, top: `${(l.y / h) * 100}%`, transform: `translate(${l.anchor === 'start' ? '0' : l.anchor === 'middle' ? '-50%' : '-100%'}, -80%)` }}
+        >
+          {l.text}
+        </span>
+      ))}
       <ChartHover points={dailyPoints(byDay, X, Y, padL, w - padR).map((p) => ({ ...p, x: (p.x / w) * 100, y: (p.y / h) * 100, low: p.price === lowest }))} plot={{ top: (padT / h) * 100, bottom: ((h - padB) / h) * 100 }} />
     </div>
   );

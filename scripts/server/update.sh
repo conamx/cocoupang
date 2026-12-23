@@ -141,7 +141,7 @@ if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'ua_keep2' "$CF
 import re, sys
 p = sys.argv[1]; s = open(p).read()
 new = ("\t@fake_throttle {\n\t\theader_regexp fua User-Agent (Windows.NT|Macintosh|X11).*Chrome/\n"
-       "\t\tnot header_regexp lang Accept-Language (?i)ko\n"
+       "\t\tnot header_regexp lang Accept-Language (?i)ko\n\t\tnot header_regexp sfm Sec-Fetch-Mode .\n"
        "\t\tnot header_regexp ua_keep2 User-Agent (?i)(yeti|naver|google|gptbot|chatgpt|oai-searchbot|lighthouse)\n\t}\n")
 s = re.sub(r"\t@fake_throttle \{\n.*?\n\t\}\n", lambda m: new, s, count=1, flags=re.S)
 open(p, "w").write(s)
@@ -158,6 +158,14 @@ if [ -f "$CF" ] && grep -q 'fua User-Agent (Windows.NT|Macintosh).\*Chrome/' "$C
   sed -i 's#fua User-Agent (Windows.NT|Macintosh).\*Chrome/#fua User-Agent (Windows.NT|Macintosh|X11).*Chrome/#' "$CF"
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "리눅스 크롬 수집기도 늦춤" \
     || { cp "$CF.bak-fake4" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-linux"; }
+fi
+# 12/23: 영어 설정 실제 사람은 통과 — 진짜 크롬은 페이지를 열 때 Sec-Fetch-Mode 를 항상 보내고, 꾸민 수집기는 안 보냄.
+#        한국어가 없고 + 이 표시도 없을 때만 429. 사용자 요청
+if [ -f "$CF" ] && grep -q '@fake_throttle {' "$CF" && ! grep -q 'Sec-Fetch-Mode' "$CF" && [ ! -f "$SDIR/no-fake-secfetch" ]; then
+  cp "$CF" "$CF.bak-fake5"
+  sed -i 's#^\(\t\tnot header_regexp lang Accept-Language (?i)ko\)$#\1\n\t\tnot header_regexp sfm Sec-Fetch-Mode .#' "$CF"
+  grep -q 'Sec-Fetch-Mode' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "영어 설정 사람은 통과" \
+    || { cp "$CF.bak-fake5" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-secfetch"; }
 fi
 # 12/23: Exa 봇(ExaUser 시간당 4,800번)이 몰릴 때 CPU 부족이 겹침 → CPU 와 상관없이 항상 429. 사용자 동의 받음
 if [ -f "$CF" ] && grep -q 'respond @fake_throttle 429' "$CF" && ! grep -q 'exa_always' "$CF" && [ ! -f "$SDIR/no-exa-always" ]; then
@@ -263,13 +271,14 @@ for l in sys.stdin:
     except Exception: continue
     ua = (h.get("User-Agent") or [""])[0]
     if not ua or any(b in ua.lower() for b in bot): continue
-    rows[ua].append((r.get("remote_ip", ""), r.get("uri", ""), (h.get("Referer") or [""])[0], (h.get("Accept-Language") or [""])[0][:12]))
+    rows[ua].append((r.get("remote_ip", ""), r.get("uri", ""), (h.get("Referer") or [""])[0], (h.get("Accept-Language") or [""])[0][:12], bool(h.get("Sec-Fetch-Mode")), j.get("status")))
     if not r.get("uri", "").startswith("/_next/"): pages[ua] += 1
 for ua, n in pages.most_common(2):
     rs = rows[ua]; ips = C.Counter(".".join(x[0].split(".")[:3]) + ".*" for x in rs)
     print(f"많이 연 브라우저: {ua[:90]}")
     print(f"  요청 {len(rs)} · 페이지 {n} · IP {len(set(x[0] for x in rs))}개 · 대역 {ips.most_common(3)}")
     print(f"  그림·글꼴·스크립트 받음 {sum(x[1].startswith('/_next/static') for x in rs)} · 들어온 곳 있음 {sum(bool(x[2]) for x in rs)} · 언어 {C.Counter(x[3] for x in rs).most_common(2)}")
+    print(f"  진짜 브라우저 표시(Sec-Fetch) {sum(x[4] for x in rs)} · 429 받음 {sum(x[5] == 429 for x in rs)}")
 PY
 )" || true
     free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
