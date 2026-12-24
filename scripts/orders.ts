@@ -59,7 +59,30 @@ export async function clicksByDay(days = 30) {
   }
   const byDay: Record<string, number> = {};
   for (const r of rows) byDay[String(r.date ?? '-')] = (byDay[String(r.date ?? '-')] ?? 0) + Number(r.click ?? 0);
-  return { 날짜별: Object.fromEntries(Object.entries(byDay).sort()), '눌린 상품 수': new Set(rows.map((r) => r.ctag).filter(Boolean)).size };
+  return { 날짜별: Object.fromEntries(Object.entries(byDay).sort()), '눌린 상품 수': new Set(rows.map((r) => r.ctag).filter(Boolean)).size, '그날 가격': await clickedVsLow(rows) };
+}
+
+/**
+ * 12/24: 눌린 상품이 그날 최저가였는지 (클릭이 '최저가일 때' 나는지 보려고). 개수만 — 공개 기록이라 상품은 안 찍음.
+ * 그날 가격 = 그날(한국 자정) 전 마지막 기록, 최저가 = 그 전까지의 최저. 비교 기준: 지금 모든 상품 중 최저가인 비율
+ */
+async function clickedVsLow(rows: ClickRow[]) {
+  const vals = rows.filter((r) => /^\d{5,}$/.test(String(r.ctag ?? '')) && /^\d{8}$/.test(String(r.date ?? '')));
+  if (!vals.length) return {};
+  const list = sql.join(vals.map((r) => sql`(${String(r.ctag)}, ${String(r.date)}, ${Number(r.click ?? 0)})`), sql`, `);
+  const [c] = (await db().execute(sql`
+    WITH c(pid, d, n) AS (VALUES ${list}),
+    x AS (SELECT c.n, ((to_date(c.d, 'YYYYMMDD') + 1)::timestamp AT TIME ZONE 'Asia/Seoul') AS e, c.pid FROM c)
+    SELECT coalesce(sum(n) FILTER (WHERE cur <= lo), 0)::int AS low, coalesce(sum(n) FILTER (WHERE cur > lo AND cur <= lo * 1.05), 0)::int AS near,
+      coalesce(sum(n) FILTER (WHERE cur > lo * 1.05), 0)::int AS above, coalesce(sum(n) FILTER (WHERE cur IS NULL), 0)::int AS unknown
+    FROM x, LATERAL (SELECT
+      (SELECT price FROM price_history WHERE product_id = x.pid AND observed_at < x.e ORDER BY observed_at DESC LIMIT 1) AS cur,
+      (SELECT min(price) FROM price_history WHERE product_id = x.pid AND observed_at < x.e) AS lo) y`)) as unknown as { low: number; near: number; above: number; unknown: number }[];
+  const [b] = (await db().execute(sql`
+    SELECT round(100.0 * count(*) FILTER (WHERE p.current_price <= h.lo) / nullif(count(*), 0))::int AS pct
+    FROM products p JOIN (SELECT product_id, min(price) AS lo, count(DISTINCT price) AS k FROM price_history GROUP BY product_id) h ON h.product_id = p.id
+    WHERE h.k >= 2`)) as unknown as { pct: number }[];
+  return { 최저가: c.low, '최저가+5% 안': c.near, '그보다 비쌈': c.above, 모름: c.unknown, '비교: 가격이 바뀐 적 있는 상품 중 지금 최저가 비율': `${b.pct}%` };
 }
 
 export async function ordersCheck(days = 30) {
