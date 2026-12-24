@@ -347,7 +347,8 @@ for line in sys.stdin:
     # 12/14: 사람이 연 상품·품목 페이지 → 수집기가 이 상품들을 매일 먼저 갱신 (리퍼러 없는 요청은 크롤러로 보고 뺌,
     #        사이트 안 이동은 _rsc 요청으로 오고, 화면에 보이기만 한 링크의 미리 불러오기는 Next-Router-Prefetch 가 붙음)
     hd = req.get("headers", {})
-    if b == "사람/기타" and hd.get("Referer") and not hd.get("Next-Router-Prefetch") and not hd.get("Purpose"):
+    # 12/24: 막힌 요청(429 등)은 빼기 — 늦춤 걸린 위장 수집기도 Referer 를 보내서 섞였음
+    if b == "사람/기타" and r.get("status", 0) < 400 and hd.get("Referer") and not hd.get("Next-Router-Prefetch") and not hd.get("Purpose"):
         pth = urllib.parse.unquote(u.split("?")[0])
         m = PID.match(pth)
         if m: vw[(r.get("ts", 0), "p", m.group(1))] = 1
@@ -432,6 +433,8 @@ with open(VWH + ".tmp", "w") as f:
     for h in vwk: f.write(json.dumps(h, ensure_ascii=False) + "\n")
 os.replace(VWH + ".tmp", VWH)
 out["사람이 본 상품(7일, 많은 순)"] = dict(collections.Counter(h[2] for h in vwk if h[1] == "p").most_common(1500))
+# 12/24: 쿠팡 버튼 클릭률 = 파트너스 클릭 ÷ 이 수 (위 목록은 1,500개에서 잘려서 합계로 못 씀)
+out["사람 상품 열람(한국 날짜별, 7일)"] = dict(sorted(collections.Counter(time.strftime("%m-%d", time.gmtime(h[0] + 9 * 3600)) for h in vwk if h[1] == "p").items()))
 out["사람이 본 품목(7일, 많은 순)"] = dict(collections.Counter(h[2] for h in vwk if h[1] == "k").most_common(200))
 out["사이트 검색어(최근 20개, 한국 시각)"] = [f"{kst(h[0])} {h[1]}" for h in sqk[-20:]][::-1]
 # 12/10: 사용자가 AI 에 물어볼 때 AI 가 그 자리에서 읽어 간 페이지 (질문 내용은 안 오지만 무엇을 물었는지 짐작 가능)
