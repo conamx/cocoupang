@@ -785,8 +785,12 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
     untouched: boolean; // 지난 재확인 뒤로 다른 경로에서도 갱신된 적 없음 (연속 횟수 셀 때 사용)
   }[];
 
-  for (const p of stale) {
-    if (result.calls >= budget) break;
+  // 12/24: 두 줄로 나눠 동시에 — 재확인 1번 ≈ 7초는 대부분 쿠팡 응답 기다림. 한 줄이면 300번에 약 40분이라 더 못 늘렸음.
+  //        두 줄이면 분당 약 15~20회 (쿠팡 문서상 한도 분당 50회). 제한 걸리면 두 줄 다 멈춤
+  let stop = false;
+  const work = async (list: typeof stale) => {
+  for (const p of list) {
+    if (stop || result.calls >= budget) break;
     // 이름 앞부분(쉼표 앞, 괄호 뺀 6단어·40자 안쪽)으로 검색 → 못 찾으면 이름 전체로 한 번 더
     const short = p.name.split(',')[0].replace(/[(\[][^)\]]*[)\]]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 6).join(' ').slice(0, 40);
     const full = p.name.replace(/\s+/g, ' ').trim().slice(0, 50); // 쿠팡 검색어 최대 50자
@@ -868,11 +872,14 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
     } catch (e) {
       result.errors.push(`refresh ${p.id}: ${(e as Error).message}`);
       if (isLimitError(e)) {
+        stop = true;
         await startCooldown((e as Error).message);
         break;
       }
     }
     await sleep(1200);
   }
+  };
+  await Promise.all([0, 1].map((k) => work(stale.filter((_, i) => i % 2 === k))));
   return result;
 }
