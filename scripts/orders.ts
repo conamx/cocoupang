@@ -69,7 +69,7 @@ export async function clicksByDay(days = 30) {
 async function clickedVsLow(rows: ClickRow[]) {
   const vals = rows.filter((r) => /^\d{5,}$/.test(String(r.ctag ?? '')) && /^\d{8}$/.test(String(r.date ?? '')));
   if (!vals.length) return {};
-  const list = sql.join(vals.map((r) => sql`(${String(r.ctag)}, ${String(r.date)}, ${Number(r.click ?? 0)})`), sql`, `);
+  const list = sql.join(vals.map((r) => sql`(${String(r.ctag)}::text, ${String(r.date)}::text, ${Number(r.click ?? 0)}::int)`), sql`, `);
   const [c] = (await db().execute(sql`
     WITH c(pid, d, n) AS (VALUES ${list}),
     x AS (SELECT c.n, ((to_date(c.d, 'YYYYMMDD') + 1)::timestamp AT TIME ZONE 'Asia/Seoul') AS e, c.pid FROM c)
