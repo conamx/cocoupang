@@ -219,7 +219,10 @@ PY
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "봇 조절 넓힘" || { cp "$CF.bak-bots" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-bots-widen"; }
 fi
 if [ "${ST:-0}" -ge 50 ]; then
-  [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (steal $ST%): bots get 429"; }
+  [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (steal $ST%): bots get 429"
+    # 12/25: CPU 부족 때 무엇이 CPU 를 쓰는지 (2초 재서 상위 6개) → 원인을 찾아 줄이려고
+    { echo "$(date -u +%m-%dT%H:%M) steal $ST%"; top -b -n 2 -d 2 -o %CPU -w 110 2>/dev/null | awk '/^top -/{n++} n==2' | sed -n '8,13p' | awk '{print "  "$9"% "$12}'; } >> "$SDIR/starved-top.log" 2>/dev/null || true
+    tail -n 70 "$SDIR/starved-top.log" > "$SDIR/starved-top.tmp" 2>/dev/null && mv "$SDIR/starved-top.tmp" "$SDIR/starved-top.log"; }
 elif [ "${ST:-0}" -lt 20 ] && [ -f "$FL/throttle-exa" ]; then
   rm -f "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU ok (steal $ST%): bots allowed"
 fi
@@ -274,6 +277,7 @@ fi
 # 12/4: 접속 기록 파일이 100MB 마다 넘어가서 요약이 1~2시간치만 보였음 → 네이버·구글 방문만 따로 7일치 쌓아 둠
 #       (네이버 '수집 요청'을 넣은 뒤 실제로 홈을 가져갔는지, 무슨 응답을 받았는지 날짜별로 확인하려고)
 if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.json" -mmin +18)" ]; }; then
+  DIAG_T0=$SECONDS
   # 12/9: 하루 10건쯤 나는 500 의 원인을 보려고 사이트 오류 로그 마지막 줄들 (DB 주소는 가림)
   journalctl -u shareinfo --since "-24h" --no-pager -o short-iso 2>/dev/null \
     | grep -iE "error|timeout|econn|fail|unhandled" | tail -n 30 \
@@ -283,6 +287,8 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
   # 12/19: 오라클이 CPU 를 빼앗는지(steal), 봇 늦춤이 켜졌는지, 최근 하루 기록
   { echo "CPU steal 5초: $ST% · 봇 늦춤: $([ -f /var/lib/shareinfo-flags/throttle-exa ] && echo 켜짐 || echo 꺼짐) · 늦춤 규칙 $(grep -c "_throttle {" "$CF" 2>/dev/null)개"
     journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
+    echo "CPU 부족 때 많이 쓴 프로세스 (최근):"; tail -n 21 "$SDIR/starved-top.log" 2>/dev/null
+    echo "지난번 진단 만드는 데 걸린 시간: $(cat "$SDIR/diag-secs" 2>/dev/null || echo ?)초"
     echo "디스크 정리 기록:"; tail -3 "$SDIR/disk-clean.log" 2>/dev/null
     # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
     tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'
@@ -459,6 +465,7 @@ except Exception: pass
 print(json.dumps(out, ensure_ascii=False, indent=1))
 ' "$SDIR/bot-history.jsonl" "$SDIR/app-errors.txt" "$SDIR/server-res.txt" "$SDIR/db-log.txt" >"$SDIR/crawl.json.tmp" && mv "$SDIR/crawl.json.tmp" "$SDIR/crawl.json"
   if [ -f "$SDIR/crawl.json" ]; then chmod 644 "$SDIR/crawl.json"; fi
+  echo $((SECONDS - DIAG_T0)) > "$SDIR/diag-secs"
 fi
 if [ -f "$SDIR/caddy-log-error.txt" ]; then chmod 644 "$SDIR/caddy-log-error.txt"; fi
 
