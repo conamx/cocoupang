@@ -4,6 +4,7 @@ on:
 permissions:
   contents: read
   actions: write
+  issues: write
 concurrency:
   group: oci-db
   cancel-in-progress: false
@@ -32,3 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run oci-db.yml -R "${{ github.repository }}" --ref main
+      - if: steps.try.outputs.done == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create -R "${{ github.repository }}" -t "DB 서버(shareinfo-db) 만들어짐 — Claude 에게 이어서 옮기기 요청" -b "오라클 무료 AMD 2번째 서버가 만들어졌어요. 다음 단계(복제·전환)는 Claude 에게 '이어서 해' 라고 하면 돼요." || true
