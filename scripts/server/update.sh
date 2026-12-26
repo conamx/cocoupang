@@ -226,6 +226,14 @@ if [ "${ST:-0}" -ge 50 ]; then
 elif [ "${ST:-0}" -lt 20 ] && [ -f "$FL/throttle-exa" ]; then
   rm -f "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU ok (steal $ST%): bots allowed"
 fi
+# 12/26: CPU 부족 때 appstreamcli 가 36% — 우분투가 하루 두 번 패키지 목록을 받을 때 데스크톱 앱 카탈로그(DEP-11)까지 받아 정리함.
+#        서버엔 필요 없어서 그 카탈로그만 안 받게 (보안 업데이트는 그대로, 되돌리려면 이 파일 삭제)
+NA=/etc/apt/apt.conf.d/99shareinfo-no-dep11
+if [ ! -f "$NA" ]; then
+  printf '%s\n' 'Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";' 'Acquire::IndexTargets::deb::DEP-11-icons::DefaultEnabled "false";' \
+    'Acquire::IndexTargets::deb::DEP-11-icons-small::DefaultEnabled "false";' 'Acquire::IndexTargets::deb::DEP-11-icons-hidpi::DefaultEnabled "false";' > "$NA" \
+    && apt-config dump >/dev/null 2>&1 && echo "$(date -u) DEP-11 끔" >> "$SDIR/cpu-cap.log" || rm -f "$NA"
+fi
 # 12/19: 오라클 에이전트의 보안 점검 플러그인(oci-wlp)이 CPU 100% → 무료 CPU 몫(1/8)을 다 태워 DB 접속조차 시간 초과(st 94%).
 #        그 프로세스가 속한 서비스에 CPU 5% 상한 (에이전트는 그대로 둠, 되돌리려면 CPUQuota= 로 비움)
 P=$(pgrep -o -x oci-wlp || true)
