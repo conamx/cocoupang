@@ -22,6 +22,7 @@ jobs:
         # 오사카에 AMD 자리가 없을 때가 있어 5시간 반 동안 5분마다 시도 (자리 없음 = 75). 지금 서버 공개키는 crawl-stats 에 보임
         run: |
           end=$((SECONDS + 19800))
+          sleep 150 # A1 자리 잡기와 같은 순간에 요청하면 오라클이 429(요청 너무 많음)를 줘서 2분 반 어긋나게
           while [ $SECONDS -lt $end ]; do
             export OLD_PUBKEY=$(curl -fsS --max-time 30 https://shareinfo.co.kr/api/crawl-stats | python3 -c "import json,sys; print(next((l.split(': ',1)[1] for l in json.load(sys.stdin)['서버 자원'] if l.startswith('DB 서버용 공개키: ')), ''))" || true)
             rc=0; python3 scripts/oci-db.py || rc=$?

@@ -70,7 +70,7 @@ if db is None:
             metadata={"ssh_authorized_keys": keys})).data
     except oci.exceptions.ServiceError as e:
         if "capacity" in (e.message or "").lower() or e.status in (429, 500, 503):
-            print(f"자리 없음 ({e.status}) — 5분 뒤 다시"); sys.exit(75)
+            print(f"자리 없음 ({e.status} {e.code}: {(e.message or '')[:60]}) — 5분 뒤 다시"); sys.exit(75)
         print(f"실패: {e.status} {e.code} — {re.sub(r'ocid1[.][\w.-]+', 'ocid…', e.message or '')}"); sys.exit(1)
     print(f"만드는 중 (디스크 50GB, 이미지 {img.display_name}, 사용 중이던 디스크 {used}GB)")
     db = oci.wait_until(compute, compute.get_instance(db.id), "lifecycle_state", "RUNNING", max_wait_seconds=900).data
