@@ -297,6 +297,10 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
     journalctl -t shareinfo-watchdog --since "-24h" --no-pager -o short-iso 2>/dev/null | tail -6
     echo "CPU 부족 때 많이 쓴 프로세스 (최근):"; tail -n 21 "$SDIR/starved-top.log" 2>/dev/null
     echo "지난번 진단 만드는 데 걸린 시간: $(cat "$SDIR/diag-secs" 2>/dev/null || echo ?)초"
+    # 12/26: DB 를 두 번째 무료 AMD 서버로 옮기려고 — 이 서버(root)가 새 서버에 접속할 키. 공개키만 보임 (GitHub Actions 가 새 서버에 넣음)
+    [ -f /root/.ssh/shareinfo-db ] || { mkdir -p /root/.ssh; ssh-keygen -q -t ed25519 -N '' -C shareinfo-web -f /root/.ssh/shareinfo-db; }
+    echo "DB 서버용 공개키: $(cat /root/.ssh/shareinfo-db.pub 2>/dev/null)"
+    echo "이 서버 내부 IP: $(hostname -I | awk '{print $1}')"
     echo "디스크 정리 기록:"; tail -3 "$SDIR/disk-clean.log" 2>/dev/null
     # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
     tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'

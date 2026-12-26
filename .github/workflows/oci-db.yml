@@ -1,0 +1,19 @@
+name: DB 서버 만들기 (오라클 무료 AMD 2번째)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q oci
+      - env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+        # 지금 서버의 공개키는 crawl-stats 에 보임 (공개키라 괜찮음)
+        run: |
+          export OLD_PUBKEY=$(curl -fsS --max-time 30 https://shareinfo.co.kr/api/crawl-stats | python3 -c "import json,sys; print(next((l.split(': ',1)[1] for l in json.load(sys.stdin)['서버 자원'] if l.startswith('DB 서버용 공개키: ')), ''))")
+          python3 scripts/oci-db.py
