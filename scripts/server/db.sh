@@ -97,7 +97,114 @@ copy_from_supabase() {
   log "복사 완료 → shareinfo"
 }
 
+# ── 12/26: DB 를 두 번째 무료 AMD 서버(shareinfo-db)로 — 사이트와 DB 가 CPU 몫(1/8)을 나눠 쓰다 자주 모자람 ──
+#  replica-N : 새 서버에 같은 버전 Postgres 설치 → 이 서버 DB 를 실시간 복제 (사이트는 계속 이 서버 DB)
+#  move-N    : 이 서버 DB 를 멈추고 새 서버를 주 DB 로 → 5432 로 오는 접속(사이트·GitHub 수집)을 새 서버로 넘겨줌
+#              (사이트 주소·GitHub 비밀값은 그대로). 안 되면 바로 이 서버 DB 로 되돌림
+#  back-N    : 넘겨주기를 끄고 이 서버 DB 로 되돌림 (move 뒤 새 서버에 쓰인 것은 빠짐)
+NEWDB=10.0.0.0 # 새 서버 내부 IP (oci-db 작업 결과)
+SSHK=/root/.ssh/shareinfo-db
+RPF=/root/shareinfo-repl-pass
+on_new() { ssh -i "$SSHK" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "ubuntu@$NEWDB" "$@"; }
+old_ip() { hostname -I | awk '{print $1}'; }
+pgv() { ls /usr/lib/postgresql | sort -n | tail -1; }
+
+replica() {
+  V=$(pgv); local me; me=$(old_ip)
+  on_new true || { log "새 서버($NEWDB)에 접속 못 함"; return 1; }
+  log "새 서버 접속 OK · Postgres $V 설치 확인"
+  on_new "sudo bash -s" <<EOS
+set -e
+export DEBIAN_FRONTEND=noninteractive
+if [ ! -x /usr/lib/postgresql/$V/bin/postgres ]; then
+  apt-get update -qq && apt-get install -y -qq postgresql-common ca-certificates >/dev/null
+  /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null 2>&1
+  apt-get install -y -qq postgresql-$V >/dev/null
+fi
+# 오라클 우분투 기본 방화벽은 22 만 열림 → 이 서버(웹)에서 오는 5432 만 허용
+iptables -C INPUT -p tcp -s $me --dport 5432 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp -s $me --dport 5432 -j ACCEPT
+netfilter-persistent save >/dev/null 2>&1 || true
+EOS
+  log "설치·방화벽 OK"
+  # 복제 계정 (비밀번호는 이 서버 root 파일과 새 서버 postgres 의 .pgpass 에만)
+  [ -s "$RPF" ] || (umask 077; openssl rand -hex 24 > "$RPF")
+  local rp; rp=$(cat "$RPF") conf=/etc/postgresql/$V/main
+  sudo -u postgres psql -qtAc "SELECT 1 FROM pg_roles WHERE rolname='replicator'" | grep -q 1 || sudo -u postgres psql -qc "CREATE ROLE replicator REPLICATION LOGIN"
+  sudo -u postgres psql -qc "ALTER ROLE replicator PASSWORD '$rp'" >/dev/null
+  grep -q "^host replication replicator $NEWDB/32" "$conf/pg_hba.conf" || echo "host replication replicator $NEWDB/32 scram-sha-256" >> "$conf/pg_hba.conf"
+  sudo -u postgres psql -qc "SELECT pg_reload_conf()" >/dev/null
+  log "wal_level $(sudo -u postgres psql -qtAc 'SHOW wal_level') · max_wal_senders $(sudo -u postgres psql -qtAc 'SHOW max_wal_senders')"
+  # 설정은 이 서버 것 그대로 (복제본은 max_connections 등이 같거나 커야 함) + 메모리만 새 서버에 맞게
+  local cfg hba; cfg=$(base64 -w0 "$conf/conf.d/shareinfo.conf"); hba=$(base64 -w0 "$conf/pg_hba.conf")
+  echo "$me:5432:replication:replicator:$rp" | on_new "sudo -u postgres bash -c 'umask 077; cat > /var/lib/postgresql/.pgpass'"
+  on_new "sudo bash -s" <<EOS
+set -e
+C=/etc/postgresql/$V/main
+systemctl stop postgresql
+mkdir -p \$C/conf.d
+echo $cfg | base64 -d > \$C/conf.d/shareinfo.conf
+echo $hba | base64 -d > \$C/pg_hba.conf
+echo "host shareinfo shareinfo $me/32 scram-sha-256" >> \$C/pg_hba.conf
+printf "shared_buffers = 256MB\neffective_cache_size = 640MB\n" > \$C/conf.d/zz-dbhost.conf
+chown -R postgres:postgres \$C
+rm -rf /var/lib/postgresql/$V/main
+sudo -u postgres /usr/lib/postgresql/$V/bin/pg_basebackup -d "host=$me user=replicator sslmode=disable passfile=/var/lib/postgresql/.pgpass" -D /var/lib/postgresql/$V/main -R -X stream -c fast -r 15M
+systemctl start postgresql
+EOS
+  sleep 5
+  local st; st=$(sudo -u postgres psql -qtAc "SELECT state || ' · 밀림 ' || pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)) FROM pg_stat_replication WHERE client_addr = '$NEWDB'")
+  [ -n "$st" ] || { log "복제 연결 안 됨"; return 1; }
+  log "복제 중: $st · 새 서버 크기 $(on_new "sudo du -sh /var/lib/postgresql/$V/main | cut -f1")"
+}
+
+proxy_units() {
+  local px; px=$(ls /usr/lib/systemd/systemd-socket-proxyd /lib/systemd/systemd-socket-proxyd 2>/dev/null | head -1)
+  [ -n "$px" ] || { log "systemd-socket-proxyd 없음"; return 1; }
+  printf '[Unit]\nDescription=shareinfo DB 넘겨주기 (5432 → %s)\n[Socket]\nListenStream=5432\n[Install]\nWantedBy=sockets.target\n' "$NEWDB" > /etc/systemd/system/shareinfo-dbproxy.socket
+  printf '[Unit]\nRequires=shareinfo-dbproxy.socket\nAfter=shareinfo-dbproxy.socket\n[Service]\nExecStart=%s --connections-max=200 %s:5432\n' "$px" "$NEWDB" > /etc/systemd/system/shareinfo-dbproxy.service
+  systemctl daemon-reload
+}
+
+back_to_old() {
+  systemctl disable --now shareinfo-dbproxy.socket shareinfo-dbproxy.service >/dev/null 2>&1 || true
+  systemctl enable -q postgresql && systemctl start postgresql
+}
+
+move() {
+  V=$(pgv)
+  local lag; lag=$(sudo -u postgres psql -qtAc "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) FROM pg_stat_replication WHERE client_addr = '$NEWDB' AND state = 'streaming'")
+  [ -n "$lag" ] && [ "${lag%.*}" -lt 16777216 ] || { log "복제가 안 따라옴 (밀림 '$lag') — 전환 안 함"; return 1; }
+  proxy_units
+  log "이 서버 DB 멈춤 (남은 기록은 새 서버로 다 보내고 멈춤)"
+  systemctl stop postgresql
+  local last; last=$("/usr/lib/postgresql/$V/bin/pg_controldata" "/var/lib/postgresql/$V/main" | awk -F': *' '/Latest checkpoint location/ {print $2}')
+  local ok=0
+  for i in $(seq 1 30); do
+    [ "$(on_new "sudo -u postgres psql -qtAc \"SELECT pg_wal_lsn_diff(pg_last_wal_replay_lsn(), '$last') >= 0\"")" = t ] && { ok=1; break; }
+    sleep 2
+  done
+  [ "$ok" = 1 ] || { log "새 서버가 마지막 기록($last)을 못 받음 — 되돌림"; back_to_old; return 1; }
+  on_new "sudo -u postgres psql -qtAc 'SELECT pg_promote()'" | grep -q t || { log "새 서버 주 DB 전환 실패 — 되돌림"; back_to_old; return 1; }
+  systemctl disable -q postgresql
+  systemctl enable --now shareinfo-dbproxy.socket
+  sleep 3
+  local pw; pw=$(cat "$PWF")
+  local r; r=$(PGPASSWORD=$pw psql -h 127.0.0.1 -U shareinfo -d shareinfo -qtAc "SELECT pg_is_in_recovery()::text || ' ' || (SELECT count(*) FROM products)" 2>&1 || true)
+  case "$r" in false\ *) log "넘겨주기 OK (새 서버 주 DB, 상품 ${r#false })" ;; *) log "넘겨주기로 접속 안 됨 ($r) — 되돌림"; back_to_old; return 1 ;; esac
+  for i in $(seq 1 10); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://127.0.0.1:3000/api/health)" = 200 ] && { log "전환 완료 — 사이트가 새 서버 DB 사용"; return 0; }
+    sleep 6
+  done
+  log "사이트 health 가 안 돌아와서 사이트 재시작"
+  systemctl restart shareinfo; sleep 30
+  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://127.0.0.1:3000/api/health)" = 200 ] && { log "재시작 뒤 OK"; return 0; }
+  log "그래도 안 됨 — 되돌림"; back_to_old; systemctl restart shareinfo; return 1
+}
+
 case "$PHASE" in
+  replica-*) replica ;;
+  move-*) move ;;
+  back-*) back_to_old; log "이 서버 DB 로 되돌림" ;;
   install-*)
     install_pg
     copy_from_supabase
