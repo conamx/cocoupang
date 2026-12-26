@@ -348,7 +348,7 @@ def bot(ua):
 def kst(ts, f="%m-%d %H:%M"): return time.strftime(f, time.gmtime(ts + 9 * 3600))
 win = {"1시간": 3600, "24시간": 86400}
 out = {"만든 시각(한국)": kst(now, "%Y-%m-%d %H:%M")}
-rows = []; uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter(); refs = collections.Counter(); aip = collections.Counter()
+rows = []; obots = collections.Counter(); uas = collections.Counter(); pv = collections.Counter(); ips = set(); pua = collections.Counter(); refs = collections.Counter(); aip = collections.Counter()
 sq = {}
 vw = {}
 import re
@@ -360,6 +360,7 @@ for line in sys.stdin:
     b = bot(ua)
     rows.append((r.get("ts", 0), b, r.get("status", 0), r.get("duration", 0), req.get("uri", "")))
     if b == "사람/기타" and now - r.get("ts", 0) <= 3600: uas[ua[:120]] += 1
+    if b == "기타봇" and now - r.get("ts", 0) <= 3600: obots[ua[:120]] += 1
     # 12/9: 사람·기타 요청 수는 화면 조각(_next)·미리 불러오기(_rsc)까지 다 센 것 → 실제 페이지 열람만 따로 (IP 는 개수만, 저장·표시 안 함)
     u = req.get("uri", "")
     # 12/14: 사람이 연 상품·품목 페이지 → 수집기가 이 상품들을 매일 먼저 갱신 (리퍼러 없는 요청은 크롤러로 보고 뺌,
@@ -422,6 +423,7 @@ out["404 많은 주소(24시간)"] = dict(nf.most_common(15))
 e5 = collections.Counter(f"{st} {uri.split(chr(63))[0][:90]}" for ts, b, st, du, uri in rows if st >= 500 and now - ts <= 86400)
 out["5xx 난 주소(24시간, 전체)"] = dict(e5.most_common(15))
 out["사람/기타 많은 브라우저(1시간)"] = dict(uas.most_common(8))
+out["기타봇 이름(1시간)"] = dict(obots.most_common(8))
 out["사람/기타 실제 페이지 열람(24시간)"] = {"페이지": pv["페이지"], "조각·미리불러오기": pv["조각·미리불러오기"], "서로 다른 접속 수": len(ips), "페이지 많이 연 브라우저": dict(pua.most_common(6))}
 out["들어온 곳(24시간, 페이지)"] = dict(refs.most_common(15))
 out["AI 에서 들어온 페이지(24시간)"] = dict(aip.most_common(15))
