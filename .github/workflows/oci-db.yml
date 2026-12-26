@@ -3,17 +3,32 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: write
+concurrency:
+  group: oci-db
+  cancel-in-progress: false
 jobs:
   db:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q oci
-      - env:
+      - id: try
+        env:
           OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
           OCI_KEY: ${{ secrets.OCI_KEY }}
-        # 지금 서버의 공개키는 crawl-stats 에 보임 (공개키라 괜찮음)
+        # 오사카에 AMD 자리가 없을 때가 있어 5시간 반 동안 5분마다 시도 (자리 없음 = 75). 지금 서버 공개키는 crawl-stats 에 보임
         run: |
-          export OLD_PUBKEY=$(curl -fsS --max-time 30 https://shareinfo.co.kr/api/crawl-stats | python3 -c "import json,sys; print(next((l.split(': ',1)[1] for l in json.load(sys.stdin)['서버 자원'] if l.startswith('DB 서버용 공개키: ')), ''))")
-          python3 scripts/oci-db.py
+          end=$((SECONDS + 19800))
+          while [ $SECONDS -lt $end ]; do
+            export OLD_PUBKEY=$(curl -fsS --max-time 30 https://shareinfo.co.kr/api/crawl-stats | python3 -c "import json,sys; print(next((l.split(': ',1)[1] for l in json.load(sys.stdin)['서버 자원'] if l.startswith('DB 서버용 공개키: ')), ''))" || true)
+            rc=0; python3 scripts/oci-db.py || rc=$?
+            grep -q '^done=true' "$GITHUB_OUTPUT" && break
+            [ $rc = 75 ] || exit 1
+            sleep 300
+          done
+      - if: success() && steps.try.outputs.done != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run oci-db.yml -R "${{ github.repository }}" --ref main
