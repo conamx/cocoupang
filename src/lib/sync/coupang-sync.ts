@@ -496,6 +496,7 @@ export async function syncCoupangSearch(
       }
     } catch (e) {
       result.errors.push(`search ${k.keyword}: ${(e as Error).message}`);
+      if (/^coupang HTML/.test((e as Error).message) && result.errors.filter((x) => x.includes('coupang HTML')).length >= 5) break; // 점검·차단 중
       if (isLimitError(e)) {
         await startCooldown((e as Error).message);
         break; // 이미 받은 것만 저장하고 멈춤
@@ -788,6 +789,7 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
   // 12/24: 두 줄로 나눠 동시에 — 재확인 1번 ≈ 7초는 대부분 쿠팡 응답 기다림. 한 줄이면 300번에 약 40분이라 더 못 늘렸음.
   //        두 줄이면 분당 약 15~20회 (쿠팡 문서상 한도 분당 50회). 제한 걸리면 두 줄 다 멈춤
   let stop = false;
+  let outage = 0; // 12/25: 쿠팡이 웹페이지만 주면 500번을 다 헛쓰지 않고 이번 회차는 멈춤 (다음 회차에 다시)
   const work = async (list: typeof stale) => {
   for (const p of list) {
     if (stop || result.calls >= budget) break;
@@ -869,8 +871,14 @@ export async function refreshStale(budget = Number(process.env.COUPANG_REFRESH_P
           result.updated += r.upserted;
         }
       }
+      outage = 0;
     } catch (e) {
       result.errors.push(`refresh ${p.id}: ${(e as Error).message}`);
+      if (/^coupang HTML/.test((e as Error).message) && ++outage >= 20) {
+        stop = true;
+        result.errors.push('쿠팡이 연속 20번 웹페이지만 줌 — 이번 회차 재확인 멈춤');
+        break;
+      }
       if (isLimitError(e)) {
         stop = true;
         await startCooldown((e as Error).message);

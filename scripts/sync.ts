@@ -140,6 +140,8 @@ async function main() {
       if (next + 5 * 60_000 > end) break;
       await new Promise((r) => setTimeout(r, Math.max(0, next - Date.now())));
     }
+    // 12/25: 아침 수집이 0개(쿠팡 점검)라 실패 표시가 남아 작업이 '실패' → 이어달리기가 안 돼서 7시간 수집 공백. 회차 실패는 기록만 하고 이어가게
+    process.exitCode = 0;
   } else if (job === 'revalidate') {
     // 배포 직후: 빌드 때 빈 틀로 만들어진 홈·목록·사이트맵을 실제 데이터로 다시 만들기
     await revalidate('coupang');

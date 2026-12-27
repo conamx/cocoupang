@@ -49,6 +49,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, params?: Record<str
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`coupang ${res.status} ${path}: ${text.slice(0, 200)}`);
+  // 12/25: 5시간 동안 JSON 대신 HTML 페이지(200)가 왔음 — 쿠팡 점검·차단 화면으로 보임. 알아보기 쉬운 오류로
+  if (text.trimStart().startsWith('<')) throw new Error(`coupang HTML ${res.status} ${path}: 쿠팡이 JSON 대신 웹페이지를 줌 (점검·차단)`);
   const json = JSON.parse(text) as { rCode?: string; rMessage?: string; data?: T };
   if (json.rCode && json.rCode !== '0') throw new Error(`coupang rCode ${json.rCode}: ${json.rMessage}`);
   return json.data as T;
