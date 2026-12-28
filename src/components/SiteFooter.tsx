@@ -6,11 +6,15 @@ export function SiteFooter() {
     <footer className="mt-auto border-t border-gray-200 bg-white py-8 dark:border-gray-800 dark:bg-gray-950">
       <div className="mx-auto max-w-content px-4 text-center">
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-500">
+          <Link href="/about" className="hover:underline">소개</Link>
+          <span className="text-gray-300 dark:text-gray-700">|</span>
           <Link href="/terms" className="hover:underline">이용약관</Link>
           <span className="text-gray-300 dark:text-gray-700">|</span>
           <Link href="/privacy" className="font-semibold hover:underline">개인정보처리방침</Link>
           <span className="text-gray-300 dark:text-gray-700">|</span>
           <Link href="/blog" className="hover:underline">정보</Link>
+          <span className="text-gray-300 dark:text-gray-700">|</span>
+          <Link href="/contact" className="hover:underline">문의</Link>
         </div>
 
         <div className="mx-auto mt-4 max-w-md rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900 dark:bg-amber-950">
