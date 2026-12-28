@@ -221,7 +221,11 @@ export type BodyBlock =
   | { t: 'h2' | 'h3' | 'p'; text: string }
   | { t: 'ul'; items: string[] }
   | { t: 'products'; ids: string[] }
-  | { t: 'keywords'; keywords: string[] };
+  | { t: 'keywords'; keywords: string[] }
+  | { t: 'bars'; title: string; rows: { label: string; value: number; note: string }[] };
+
+// 막대그래프: [막대:제목|월요일=4828=9.5%|화요일=4977] (항목=값=덧붙일 말)
+const BARS_TAG = /^\[막대\s*:\s*([^|\]]+)\|(.+)\]$/;
 
 // 품목 페이지 링크: 한 줄에 [품목:계란] 또는 [품목:계란, 우유] → "계란 최저가 모아보기" 링크 (연속 줄은 한 묶음)
 const KEYWORD_TAG = /^\[품목\s*:\s*([^\]]+)\]$/;
@@ -248,6 +252,16 @@ export function parseBody(body: string): BodyBlock[] {
       const last = out[out.length - 1];
       if (last?.t === 'products') last.ids.push(id);
       else out.push({ t: 'products', ids: [id] });
+      continue;
+    }
+    const bars = line.match(BARS_TAG);
+    if (bars) {
+      flush();
+      const rows = bars[2].split('|').map((r) => {
+        const [label = '', value = '', note = ''] = r.split('=').map((x) => x.trim());
+        return { label, value: Number(value.replace(/,/g, '')), note };
+      }).filter((r) => r.label && Number.isFinite(r.value));
+      if (rows.length) out.push({ t: 'bars', title: bars[1].trim(), rows });
       continue;
     }
     const kw = line.match(KEYWORD_TAG);
