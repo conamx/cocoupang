@@ -13,8 +13,8 @@ export default function ContactPage() {
       <p>제휴·광고·오류 제보 등 문의는 아래 이메일로 보내주세요.</p>
       <p className="mt-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
         이메일:{' '}
-        <a href="mailto:contact@shareinfo.co.kr" className="font-semibold text-blue-600 hover:underline">
-          contact@shareinfo.co.kr
+        <a href="mailto:dndhkdusdl@naver.com" className="font-semibold text-blue-600 hover:underline">
+          dndhkdusdl@naver.com
         </a>
       </p>
       <h2>딜/가격 정보 정정 요청</h2>
