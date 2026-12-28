@@ -218,6 +218,17 @@ open(p, "w").write(s)
 PY
   caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "봇 조절 넓힘" || { cp "$CF.bak-bots" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-bots-widen"; }
 fi
+# 12/28: 배포 때 사이트가 다시 켜지는 몇 초 동안 502 가 남 (하루 6건, 네이버봇도 1건) → Caddy 가 최대 25초 기다렸다 넘기게
+if [ -f "$CF" ] && ! grep -q lb_try_duration "$CF" && [ ! -f "$SDIR/no-lbtry" ]; then
+  cp "$CF" "$CF.bak-lbtry"
+  python3 - "$CF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s = re.sub(r"(?m)^(\t+)reverse_proxy 127\.0\.0\.1:3000$", lambda m: f"{m.group(1)}reverse_proxy 127.0.0.1:3000 {{\n{m.group(1)}\tlb_try_duration 25s\n{m.group(1)}\tlb_try_interval 500ms\n{m.group(1)}}}", s)
+open(p, "w").write(s)
+PY
+  caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy && echo "배포 중 502 대신 기다리기" || { cp "$CF.bak-lbtry" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-lbtry"; }
+fi
 if [ "${ST:-0}" -ge 50 ]; then
   [ -f "$FL/throttle-exa" ] || { touch "$FL/throttle-exa"; logger -t shareinfo-watchdog "CPU starved (steal $ST%): bots get 429"
     # 12/25: CPU 부족 때 무엇이 CPU 를 쓰는지 (2초 재서 상위 6개) → 원인을 찾아 줄이려고
