@@ -44,8 +44,12 @@ export default async function SearchPage({
 }) {
   const { q = '', sort = '' } = await searchParams;
   // 쿠팡 상품 링크나 상품번호를 붙여넣으면 그 상품 가격 기록으로 바로 ('쿠팡 가격변동 사이트'로 들어온 사람은 보던 상품이 있음)
-  // shortcut: 공유용 짧은 링크(link.coupang.com/a/…)는 상품번호가 안 보여서 못 찾음 — 많이 들어오면 서버에서 한 번 따라가 풀기
-  const pid = q.match(/coupang\.com\/vp\/products\/(\d+)/)?.[1] ?? (/^\d{6,}$/.test(q.trim()) ? q.trim() : undefined);
+  // 12/28: 공유용 짧은 링크(link.coupang.com/a/…)도 한 번 따라가서 상품번호를 찾음 (주 3번쯤 들어옴). 정해진 모양의 쿠팡 주소만, 5초 안에
+  const short = q.match(/https?:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+/)?.[0];
+  const longUrl = short
+    ? await fetch(short, { redirect: 'follow', signal: AbortSignal.timeout(5000) }).then((r) => { void r.body?.cancel(); return r.url; }, () => '')
+    : q;
+  const pid = longUrl.match(/coupang\.com\/vp\/products\/(\d+)/)?.[1] ?? (/^\d{6,}$/.test(q.trim()) ? q.trim() : undefined);
   if (pid) {
     const p = await getProduct(pid);
     if (p) redirect(encodeURI(productPath(p))); // Location 헤더에 한글을 그대로 못 넣음

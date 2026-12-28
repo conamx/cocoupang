@@ -298,7 +298,8 @@ export const dbData = {
     const like = `%${q}%`;
     const terms = expandQuery(q); // 검색어 + 동의어 (계란 → 달걀·대란·특란…)
     // 띄어쓰기를 무시하고 단어마다 찾음: '신발정리대' = '신발 정리대', '욕실 선반' = '선반 욕실용'
-    const words = [...new Set(q.toLowerCase().replace(/[%_\\]/g, '').split(/\s+/).filter(Boolean))].slice(0, 5);
+    // 12/28: 쿠팡 상품명을 그대로 붙여넣으면 '올리바, 1L, 1개' 처럼 쉼표·괄호가 붙어서 단어가 안 맞았음 → 띄어쓰기로
+    const words = [...new Set(q.toLowerCase().replace(/[%_\\]/g, '').replace(/[,()[\]{}/|]+/g, ' ').split(/\s+/).filter(Boolean))].slice(0, 5);
     const has = (w: string) =>
       sql`(replace(lower(${P.name}), ' ', '') LIKE ${`%${w}%`} OR replace(lower(coalesce(search_terms, '')), ' ', '') LIKE ${`%${w}%`})`;
     const syn = terms.slice(1).map((t) => ilike(P.name, `%${t}%`));
