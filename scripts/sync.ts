@@ -14,6 +14,7 @@ import { hourlyBudget, refreshStale, syncCoupang, syncCoupangSearch } from '@/li
 import { repairSearchPrices } from './repair-search-prices';
 import { repairOptions } from './repair-options';
 import { insertPosts } from './insert-posts';
+import { postData } from './post-data';
 import { stats } from './stats';
 import { ordersCheck, ordersDaily } from './orders';
 import { fillDescriptions } from './fill-descriptions';
@@ -176,6 +177,8 @@ async function main() {
     console.log(JSON.stringify(await cleanupEnded(job === 'cleanup-dry'), null, 2));
   } else if (job === 'indexnow-all') {
     console.log(await indexNowAll());
+  } else if (job === 'post-data') {
+    console.log(JSON.stringify(await postData(), null, 2));
   } else if (job === 'stats') {
     console.log(JSON.stringify(await stats(), null, 2));
   } else if (job === 'orders') {
