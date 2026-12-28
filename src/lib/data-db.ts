@@ -65,17 +65,28 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
  *  3) 이름에 글자만 들어간 다른 상품 (예: 계란찜기)
  * 같은 단계 안에서는 인기순(이미 정렬된 순서) 유지.
  */
-function rankSearch(q: string, terms: string[], found: { row: ProductRow; terms: string | null }[]): Product[] {
+function rankSearch(q: string, terms: string[], found: { row: ProductRow; terms: string | null }[]): { main: Product[]; rest: Product[] } {
   const n = q.toLowerCase().replace(/\s+/g, '');
   const syns = terms.slice(1).map((t) => t.toLowerCase());
   const isStrong = (f: (typeof found)[number]) =>
     (f.terms ?? '').toLowerCase().replace(/\s+/g, '').split('|').includes(n) || syns.some((t) => f.row.name.toLowerCase().includes(t));
   const strongCats = new Set(found.filter(isStrong).map((f) => f.row.categoryId));
-  const score = (f: (typeof found)[number]) => (isStrong(f) ? 0 : strongCats.has(f.row.categoryId) ? 1 : 2);
-  return found
-    .map((f, i) => ({ f, i, s: score(f) }))
-    .sort((a, b) => a.s - b.s || a.i - b.i)
-    .map(({ f }) => toProduct(f.row));
+  // 12/28: 이름에 검색어(붙여서)가 있으면 0, 단어가 모두 이름에 있으면 1 — 쿠팡 검색 꼬리표만 맞은 상품(2~4)보다 먼저
+  const words = q.toLowerCase().replace(/[,()[\]{}/|]+/g, ' ').split(/\s+/).filter(Boolean);
+  const inName = (f: (typeof found)[number]) => {
+    const nm = f.row.name.toLowerCase().replace(/\s+/g, '');
+    return nm.includes(words.join('')) ? 0 : words.every((w) => nm.includes(w)) ? 1 : 2;
+  };
+  const score = (f: (typeof found)[number]) => {
+    const m = inName(f);
+    return m < 2 ? m : isStrong(f) ? 2 : strongCats.has(f.row.categoryId) ? 3 : 4;
+  };
+  const sorted = found.map((f, i) => ({ f, i, s: score(f) })).sort((a, b) => a.s - b.s || a.i - b.i);
+  // 이름에 검색어가 있는 상품이 4개 이상이면 그것만 검색 결과로, 꼬리표만 맞은 건 '비슷한 상품'으로
+  // ('rtx4060' 검색에 GT730 같은 다른 그래픽카드가 섞여 나와서 찾는 상품이 없어 보였음)
+  const cut = sorted.filter((x) => x.s < 2).length >= 4 ? sorted.findIndex((x) => x.s >= 2) : -1;
+  const main = cut < 0 ? sorted : sorted.slice(0, cut);
+  return { main: main.map(({ f }) => toProduct(f.row)), rest: (cut < 0 ? [] : sorted.slice(cut)).map(({ f }) => toProduct(f.row)) };
 }
 
 export type SpecialKind = 'lowest' | 'drops' | 'goldbox';
@@ -309,7 +320,12 @@ export const dbData = {
             .select({ row: LIST, terms: sql<string | null>`search_terms` })
             .from(P)
             .where(and(or(and(...words.map(has)), ...syn), LIVE))
-            .orderBy(...byRank)
+            // 12/28: 상품 이름에 검색어가 들어 있는 것 먼저 ('다이슨' 검색에 다이슨 아닌 드라이어가 먼저 나왔음 — 쿠팡 검색 꼬리표만 맞은 것)
+            .orderBy(
+              sql`(replace(lower(${P.name}), ' ', '') LIKE ${`%${words.join('')}%`}) DESC`,
+              sql`(${sql.join(words.map((w) => sql`replace(lower(${P.name}), ' ', '') LIKE ${`%${w}%`}`), sql` AND `)}) DESC`,
+              ...byRank,
+            )
             .limit(300)
         : [],
       db()
@@ -339,9 +355,10 @@ export const dbData = {
             .orderBy(sql`(${sql.join(loose.map((w) => sql`${has(w)}::int`), sql` + `)}) DESC`, ...byRank)
             .limit(24)
         : [];
+    const { main, rest } = rankSearch(q, terms, found);
     return {
-      products: rankSearch(q, terms, found),
-      related: related.map((r) => toProduct(r)),
+      products: main,
+      related: [...rest, ...related.map((r) => toProduct(r))].slice(0, 24),
       posts: posts.map(toPost),
     };
   },
