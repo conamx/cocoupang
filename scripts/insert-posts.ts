@@ -7,8 +7,9 @@ import { sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { drafts as nov } from './posts-2026-11';
 import { drafts as dec } from './posts-2026-12';
+import { drafts as decCat } from './posts-2026-12-cat';
 
-const drafts = [...nov, ...dec];
+const drafts = [...nov, ...dec, ...decCat];
 
 async function resolveProducts(body: string): Promise<{ body: string; cards: number }> {
   let cards = 0;
