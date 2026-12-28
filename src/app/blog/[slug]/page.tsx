@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: p.title,
     description: p.summary,
     alternates: { canonical: `/blog/${p.slug}` },
-    openGraph: { title: p.title, description: p.summary, type: 'article', url: `${site.url}/blog/${p.slug}` },
+    openGraph: { title: p.title, description: p.summary, type: 'article', url: `${site.url}/blog/${p.slug}`, images: [{ url: '/og.png', width: 1200, height: 630, alt: site.name }] },
   };
 }
 

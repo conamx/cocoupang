@@ -23,7 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { absolute: `${HOME_TITLE} | ${site.name}` },
     description,
     alternates: { canonical: '/' },
-    openGraph: { title: `${HOME_TITLE} | ${site.name}`, description, url: site.url },
+    // 12/28: 페이지 openGraph 가 layout 것을 통째로 덮어써서 홈에 og:image 가 빠져 있었음
+    openGraph: { title: `${HOME_TITLE} | ${site.name}`, description, url: site.url, images: [{ url: '/og.png', width: 1200, height: 630, alt: site.name }] },
   };
 }
 
