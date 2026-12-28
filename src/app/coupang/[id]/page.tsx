@@ -14,7 +14,7 @@ import { ProductCard } from '@/components/ProductCard';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import type { Product, ProductOption } from '@/lib/types';
 import { optionLabel, unitPrice } from '@/lib/unit-price';
-import { seoName } from '@/lib/seo-name';
+import { seoName, displayName } from '@/lib/seo-name';
 
 // 6시간마다 갱신 (방문 시 저장된 페이지를 바로 보여주고 뒤에서 새로 만듦) — 가격은 매시간 수집.
 // 넷리파이 때는 비용 때문에 하루였음 → 11/24 오라클 서버로 옮겨 6시간으로 (보이는 가격이 덜 묵게)
@@ -237,7 +237,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               <RemoteImg src={p.image} alt="" lazy={false} size={230} className="h-full w-full object-contain" />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="line-clamp-3 text-[17px] font-bold leading-snug md:text-xl">{p.name}</h1>
+              <h1 className="line-clamp-3 text-[17px] font-bold leading-snug md:text-xl">{displayName(p.name)}</h1>
               <p className="mt-1 text-xs text-gray-400">
                 {p.categoryLabel}
                 {p.isRocket ? ' · 로켓배송' : ''}

@@ -23,3 +23,15 @@ export function seoName(name: string, max = 24): string {
   const sp = cut.lastIndexOf(' ');
   return (sp >= max * 0.6 ? cut.slice(0, sp) : s.slice(0, max)).trim();
 }
+
+/**
+ * 12/28: 상품 페이지 큰 제목(H1)용 — 네이버가 상품 페이지 제목으로 H1 을 골라 씀. 쿠팡 이름 앞뒤의 짝 잃은 괄호 조각만 뺌
+ * ('1초 퀵폴딩] 항공 등급…' → '항공 등급…'). 1+1·용량 같은 정보는 그대로.
+ */
+export function displayName(name: string): string {
+  const s = name
+    .replace(/^[^[\]【】]{1,20}[\]】]\s*/, '')
+    .replace(/\s*[[【][^\]】]*$/, '')
+    .trim();
+  return s.length >= 4 ? s : name;
+}
