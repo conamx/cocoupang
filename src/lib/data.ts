@@ -31,6 +31,7 @@ const EMPTY: { [K in keyof Repo]: Awaited<ReturnType<Repo[K]>> } = {
   getSpecialProducts: { products: [], total: 0 },
   getProductSections: { goldbox: [], lowest: [], drops: [], byCategory: [] },
   getCategoryCounts: {},
+  getSiteStats: { products: 0, history: 0, checked: 0 },
   getProductIndex: [],
   getPosts: [],
   getPost: null,
@@ -126,6 +127,11 @@ export const getCategoryCounts = cache(async (): Promise<Record<string, number>>
   for (const p of seedProducts) out[p.categoryId] = (out[p.categoryId] ?? 0) + 1;
   return out;
 });
+
+/** 소개 페이지 숫자 (시드 모드에선 0 → 화면에서 숨김) */
+export async function getSiteStats() {
+  return useDb() ? (await repo()).getSiteStats() : { products: 0, history: 0, checked: 0 };
+}
 
 /** 상품이 있는 카테고리만, 상품 많은 순 ('기타'는 항상 맨 뒤) */
 export async function getActiveCategories(): Promise<{ id: string; label: string; count: number }[]> {

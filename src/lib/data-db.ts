@@ -285,6 +285,14 @@ export const dbData = {
       .groupBy(P.categoryId);
     return Object.fromEntries(rows.map((r) => [r.id, r.n])) as Record<string, number>;
   },
+  /** 소개 페이지용: 추적 중인 상품 수, 쌓인 가격 기록 수, 24시간 안에 확인한 상품 수 */
+  async getSiteStats() {
+    const [r] = await db().execute<{ products: number; history: number; checked: number }>(sql`
+      SELECT (SELECT count(*) FROM products WHERE ${LIVE})::int AS products,
+             (SELECT count(*) FROM price_history)::int AS history,
+             (SELECT count(*) FROM products WHERE ${LIVE} AND updated_at > now() - interval '24 hours')::int AS checked`);
+    return r;
+  },
   async getProductIndex() {
     const rows = await db().select({ id: P.id, name: P.name, updatedAt: P.updatedAt }).from(P).where(LIVE);
     return rows.map((r) => ({ id: r.id, name: r.name, updatedAt: r.updatedAt.toISOString() }));

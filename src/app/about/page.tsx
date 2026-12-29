@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { site } from '@/lib/site';
+import { getSiteStats } from '@/lib/data';
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: '셰어인포 소개',
@@ -8,7 +11,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/about' },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const st = await getSiteStats().catch(() => null);
+  const n = (v: number) => v.toLocaleString('ko-KR');
   return (
     <article className="prose-body mx-auto max-w-2xl text-[15px] text-gray-800 dark:text-gray-200">
       <h1 className="text-2xl font-bold">셰어인포 소개</h1>
@@ -16,6 +21,18 @@ export default function AboutPage() {
         {site.name}는 쿠팡 상품의 가격을 날마다 기록해서, 지금 가격이 싼 편인지 비싼 편인지 한눈에 보여주는
         가격 기록 서비스입니다. 2026년 11월부터 생활용품, 식품, 가전, 패션 등 여러 분야의 상품 가격을 모으고 있어요.
       </p>
+
+      {st && st.products > 0 && (
+        <>
+          <h2>지금 모으고 있는 데이터</h2>
+          <ul>
+            <li>가격을 추적 중인 쿠팡 상품: <strong>{n(st.products)}개</strong></li>
+            <li>지금까지 쌓인 가격 기록: <strong>{n(st.history)}건</strong></li>
+            <li>최근 24시간 안에 가격을 다시 확인한 상품: <strong>{n(st.checked)}개</strong></li>
+          </ul>
+          <p>숫자는 한 시간마다 실제 데이터로 자동으로 바뀝니다. 가격 하락 알림 기능은 아직 없고, 관심 상품은 찜하기로 모아 볼 수 있어요.</p>
+        </>
+      )}
 
       <h2>왜 만들었나요</h2>
       <p>
