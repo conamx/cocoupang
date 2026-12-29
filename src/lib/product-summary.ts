@@ -1,5 +1,6 @@
 import type { Product } from '@/lib/types';
 import { won } from '@/lib/format';
+import { displayName } from '@/lib/seo-name';
 
 /**
  * 상품 페이지용 설명글·FAQ 자동 생성 (가격 기록 기반, 외부 API 없음).
@@ -105,7 +106,7 @@ export function productSummary(p: Product): { intro: string; paragraphs: string[
     `쿠팡 가격은 할인 쿠폰·재고·판매자에 따라 수시로 바뀌므로, 구매 전 쿠팡 상품 페이지에서 최종 가격을 꼭 확인하세요.`,
   );
 
-  const sn = shortName(p.name);
+  const sn = shortName(displayName(p.name)); // FAQ 질문에 '1초 퀵폴딩]' 같은 조각이 남지 않게 (주소용 shortName 은 그대로)
   const priceFaq: Faq[] = [
     {
       q: pick(
