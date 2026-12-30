@@ -335,6 +335,22 @@ for ua, n in pages.most_common(2):
     for hs, c in C.Counter(x[6] for x in rs if not x[1].startswith("/_next/")).most_common(2): print(f"  헤더 {c}번: {hs[:400]}")
 PY
 )" || true
+    # 12/30: utm_source=naver 를 붙이고 들어오는 방문(하루 390번)이 누구인지 — 주소·브라우저·IP 대역(끝자리 가림)·시간대
+    grep -h 'utm_source=naver' "$ALOG" 2>/dev/null | tail -n 5000 | nice -n 19 python3 -c "$(cat <<'PY'
+import sys, json, collections as C, time
+rs = []
+for l in sys.stdin:
+    try: j = json.loads(l); r = j["request"]; h = r.get("headers", {})
+    except Exception: continue
+    rs.append((r.get("remote_ip", ""), r.get("uri", "").split("?")[0], (h.get("User-Agent") or [""])[0][:110], (h.get("Referer") or [""])[0][:60], bool(h.get("Sec-Fetch-Mode")), j.get("status"), time.strftime("%m-%d %H", time.gmtime(j.get("ts", 0) + 32400)), (h.get("Accept-Language") or [""])[0][:12], ",".join(sorted(k for k in h if k not in ("Cookie", "Referer")))))
+print(f"utm_source=naver 방문: {len(rs)}번 · IP {len(set(x[0] for x in rs))}개 · 대역 {C.Counter('.'.join(x[0].split('.')[:3]) + '.*' for x in rs).most_common(3)}")
+print(f"  주소 {C.Counter(x[1][:50] for x in rs).most_common(5)}")
+print(f"  브라우저 {C.Counter(x[2] for x in rs).most_common(3)}")
+print(f"  들어온 곳 {C.Counter(x[3] for x in rs).most_common(3)} · Sec-Fetch {sum(x[4] for x in rs)} · 응답 {C.Counter(x[5] for x in rs).most_common(3)} · 언어 {C.Counter(x[7] for x in rs).most_common(2)}")
+print(f"  시간(한국) {sorted(C.Counter(x[6] for x in rs).items())[-12:]}")
+for hs, c in C.Counter(x[8] for x in rs).most_common(1): print(f"  헤더 {c}번: {hs[:300]}")
+PY
+)" || true
     free -m; df -h / | tail -1; lsblk -d -o NAME,SIZE 2>/dev/null; nproc; ps -eo rss,comm --sort=-rss | head -6
     nice -n 19 du -xsh "$BASE"/releases/* /var/lib/postgresql /var/log /var/backups /root/.npm 2>/dev/null; journalctl --disk-usage 2>/dev/null
     echo "블로그 시세판:"; tail -4 "$SDIR/blog-header.txt" 2>/dev/null; ls -l --time-style=+%m-%d_%H:%M /var/lib/blog-header/*/ticker.png 2>/dev/null
