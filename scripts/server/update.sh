@@ -412,7 +412,8 @@ for line in sys.stdin:
             q = u.split("?", 1)[1] if "?" in u else ""
             src = next((x.split("=", 1)[1] for x in q.split("&") if x.startswith("utm_source=")), "")
             key = (src or (rf.split("/")[2] if rf.count("/") >= 2 else "")).replace("www.", "").lower()
-            if key and "shareinfo" not in key:
+            # 12/30: 429 받은 요청은 빼기 — utm_source=naver 를 붙인 수집기 1대가 하루 390번 "naver" 유입으로 잡혔음
+            if key and "shareinfo" not in key and r.get("status") != 429:
                 refs[key] += 1
                 if any(a in key for a in ("chatgpt", "openai", "perplexity", "gemini", "claude", "copilot", "bing.com/chat", "wrtn", "liner")): aip[key + " " + u.split("?")[0][:80]] += 1
 rows.sort(key=lambda x: x[0])
