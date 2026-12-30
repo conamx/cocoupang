@@ -10,8 +10,9 @@ import { drafts as dec } from './posts-2026-12';
 import { drafts as decCat } from './posts-2026-12-cat';
 import { drafts as decCat2 } from './posts-2026-12-cat2';
 import { drafts as jan } from './posts-2027-01';
+import { drafts as janUnit } from './posts-2027-01b';
 
-const drafts = [...nov, ...dec, ...decCat, ...decCat2, ...jan];
+const drafts = [...nov, ...dec, ...decCat, ...decCat2, ...jan, ...janUnit];
 
 async function resolveProducts(body: string): Promise<{ body: string; cards: number }> {
   let cards = 0;
