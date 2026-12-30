@@ -17,6 +17,7 @@ import { insertPosts } from './insert-posts';
 import { postData } from './post-data';
 import { postDataCat } from './post-data-cat';
 import { postDataJan } from './post-data-jan';
+import { postDataUnit } from './post-data-unit';
 import { stats } from './stats';
 import { ordersCheck, ordersDaily } from './orders';
 import { fillDescriptions } from './fill-descriptions';
@@ -179,6 +180,8 @@ async function main() {
     console.log(JSON.stringify(await cleanupEnded(job === 'cleanup-dry'), null, 2));
   } else if (job === 'indexnow-all') {
     console.log(await indexNowAll());
+  } else if (job === 'post-data-unit') {
+    console.log(JSON.stringify(await postDataUnit()));
   } else if (job === 'post-data-jan') {
     console.log(JSON.stringify(await postDataJan()));
   } else if (job === 'post-data-cat') {
