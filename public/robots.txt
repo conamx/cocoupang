@@ -1,0 +1,9 @@
+#DaumWebMasterTool:0db6f90bcfa6541b3a62e13940f909c3e2b1ad2b559f5695719d9b60f4d75416:rLrYyw4MxGhimmzPahYVGQ==
+User-Agent: *
+Allow: /
+Disallow: /search
+Disallow: /api/
+Disallow: /admin
+
+Host: https://shareinfo.co.kr
+Sitemap: https://shareinfo.co.kr/sitemap.xml
