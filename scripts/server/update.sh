@@ -207,6 +207,16 @@ PY
     cp "$CF.bak-fake6" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-ip"
   fi
 fi
+# 12/31: Meta AI 검색 봇(meta-webindexer)이 위장 수집기 규칙에 걸려 하루 290번 전부 429 → 통과 목록에 추가 (AI 봇은 막지 않기로 함)
+if [ -f "$CF" ] && grep -q 'not header_regexp ua_keep' "$CF" && ! grep -q 'meta-webindexer' "$CF" && [ ! -f "$SDIR/no-meta-keep" ]; then
+  cp "$CF" "$CF.bak-meta"
+  sed -i '/not header_regexp \(keep\|ua_keep2\|ua_keep3\) User-Agent/s/oai-searchbot/oai-searchbot|meta-webindexer/' "$CF"
+  if grep -q 'meta-webindexer' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "Meta AI 검색 봇 통과"
+  else
+    cp "$CF.bak-meta" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-meta-keep"
+  fi
+fi
 # 이미 Exa 만 늦추던 설정이면 봇 전체 기준으로 바꿈 (안 되면 되돌림)
 if [ -f "$CF" ] && grep -q 'header User-Agent \*ExaUser\*' "$CF" && [ ! -f "$SDIR/no-bots-widen" ]; then
   cp "$CF" "$CF.bak-bots"
