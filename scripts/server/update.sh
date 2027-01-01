@@ -207,6 +207,16 @@ PY
     cp "$CF.bak-fake6" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-ip"
   fi
 fi
+# 1/2: SEO 분석용 봇(Semrush·Ahrefs, 합쳐 하루 최대 8,500번)도 항상 429 — 방문자를 데려오지 않는데 CPU 를 씀. 검색·AI 봇은 그대로 통과. 사용자 동의 받음
+if [ -f "$CF" ] && grep -q '@exa_always header_regexp exa User-Agent (?i)(exauser|' "$CF" && ! grep -q 'semrushbot' "$CF" && [ ! -f "$SDIR/no-seo-bots" ]; then
+  cp "$CF" "$CF.bak-seo"
+  sed -i '/@exa_always header_regexp exa User-Agent/s/(exauser|/(semrushbot|ahrefsbot|exauser|/' "$CF"
+  if grep -q 'semrushbot' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "SEO 분석 봇 늦춤"
+  else
+    cp "$CF.bak-seo" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-seo-bots"
+  fi
+fi
 # 12/31: Meta AI 검색 봇(meta-webindexer)이 위장 수집기 규칙에 걸려 하루 290번 전부 429 → 통과 목록에 추가 (AI 봇은 막지 않기로 함)
 if [ -f "$CF" ] && grep -q 'not header_regexp ua_keep' "$CF" && ! grep -q 'meta-webindexer' "$CF" && [ ! -f "$SDIR/no-meta-keep" ]; then
   cp "$CF" "$CF.bak-meta"
