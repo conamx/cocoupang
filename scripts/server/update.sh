@@ -217,6 +217,13 @@ if [ -f "$CF" ] && grep -q '@exa_always header_regexp exa User-Agent (?i)(exause
     cp "$CF.bak-seo" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-seo-bots"
   fi
 fi
+# 1/2: DB 비밀번호를 계속 찍어 보는 것 막기 — 한 주소가 5432 에 1분 60번 넘게 새로 접속하면 버림 (수집 작업은 접속을 계속 재사용해서 여기 안 걸림)
+N5432=$(iptables -L INPUT -n --line-numbers 2>/dev/null | awk '/ACCEPT/ && /dpt:5432/ && !n {n = $1} END {print n}' || true)
+if [ -n "$N5432" ] && ! iptables -S INPUT | grep 'hashlimit-name dbnew' >/dev/null; then
+  if iptables -I INPUT "$N5432" -p tcp --dport 5432 -m state --state NEW -m hashlimit --hashlimit-name dbnew --hashlimit-mode srcip --hashlimit-above 60/min --hashlimit-burst 60 -j DROP; then
+    netfilter-persistent save >/dev/null 2>&1 || true; echo "DB 접속 횟수 제한"
+  fi
+fi
 # 12/31: Meta AI 검색 봇(meta-webindexer)이 위장 수집기 규칙에 걸려 하루 290번 전부 429 → 통과 목록에 추가 (AI 봇은 막지 않기로 함)
 if [ -f "$CF" ] && grep -q 'not header_regexp ua_keep' "$CF" && ! grep -q 'meta-webindexer' "$CF" && [ ! -f "$SDIR/no-meta-keep" ]; then
   cp "$CF" "$CF.bak-meta"
@@ -332,6 +339,8 @@ if [ -s "$ALOG" ] && { [ ! -f "$SDIR/crawl.json" ] || [ -n "$(find "$SDIR/crawl.
     [ -f /root/.ssh/shareinfo-db ] || { mkdir -p /root/.ssh; ssh-keygen -q -t ed25519 -N '' -C shareinfo-web -f /root/.ssh/shareinfo-db; }
     echo "DB 서버용 공개키: $(cat /root/.ssh/shareinfo-db.pub 2>/dev/null)"
     echo "이 서버 내부 IP: $(hostname -I | awk '{print $1}')"
+    # 1/2: 보안 점검 — DB 비밀번호 틀린 횟수, 사이트 계정으로 도는 프로그램(node 말고 있으면 이상), 자동 보안 업데이트, SSH 비밀번호 로그인
+    echo "보안: DB 접속 제한 규칙 $(iptables -S INPUT 2>/dev/null | grep -c 'hashlimit-name dbnew')개 · DB 비밀번호 틀림 $(cat /var/log/postgresql/*.log 2>/dev/null | grep -c 'password authentication failed')번 · 사이트 계정 프로그램 [$(ps -u shareinfo -o comm= 2>/dev/null | sort | uniq -c | xargs)] · 자동 보안 업데이트 $(systemctl is-active unattended-upgrades 2>/dev/null) · SSH $(sshd -T 2>/dev/null | grep -i '^passwordauthentication')"
     echo "디스크 정리 기록:"; tail -3 "$SDIR/disk-clean.log" 2>/dev/null
     # 12/20: 페이지를 가장 많이 연 "사람" 브라우저가 진짜 사람인지 (IP 수·대역, 그림·글꼴을 받는지, 들어온 곳·언어). IP 끝자리는 가림
     tail -n 60000 "$ALOG" 2>/dev/null | nice -n 19 python3 -c "$(cat <<'PY'
