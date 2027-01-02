@@ -217,6 +217,27 @@ if [ -f "$CF" ] && grep -q '@exa_always header_regexp exa User-Agent (?i)(exause
     cp "$CF.bak-seo" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-seo-bots"
   fi
 fi
+# 1/2: 사람인 척하는 수집기 2개(3시간 반에 15,700번, CPU 부족과 겹침)도 항상 429. 사용자 동의 받음
+#      ① 영어 설정 아이폰 크롬 125 (서버 3대) ② 브라우저 이름이 "Mozilla/5.0" 뿐인 접속. 한국어 설정 휴대폰·검색봇은 통과
+if [ -f "$CF" ] && grep -q 'respond @exa_always 429' "$CF" && ! grep -q 'fake_phone' "$CF" && [ ! -f "$SDIR/no-fake-phone" ]; then
+  cp "$CF" "$CF.bak-phone"
+  python3 - "$CF" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+blk = ("\t@fake_phone {\n\t\theader_regexp phone User-Agent \"iPhone OS 17_5_1 .*CriOS/125[.]0[.]6422[.]51 \"\n"
+       "\t\tnot header_regexp lang4 Accept-Language (?i)ko\n\t}\n"
+       "\theader @fake_phone Retry-After 1800\n\trespond @fake_phone 429\n"
+       "\t@bare_ua header User-Agent \"Mozilla/5.0\"\n"
+       "\theader @bare_ua Retry-After 1800\n\trespond @bare_ua 429\n")
+s = s.replace("\trespond @exa_always 429\n", "\trespond @exa_always 429\n" + blk, 1)
+open(p, "w").write(s)
+PY
+  if grep -q 'fake_phone' "$CF" && caddy validate --config "$CF" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "위장 아이폰·이름 없는 수집기 늦춤"
+  else
+    cp "$CF.bak-phone" "$CF"; systemctl reload caddy || true; touch "$SDIR/no-fake-phone"
+  fi
+fi
 # 1/2: DB 비밀번호를 계속 찍어 보는 것 막기 — 한 주소가 5432 에 1분 60번 넘게 새로 접속하면 버림 (수집 작업은 접속을 계속 재사용해서 여기 안 걸림)
 N5432=$(iptables -L INPUT -n --line-numbers 2>/dev/null | awk '/ACCEPT/ && /dpt:5432/ && !n {n = $1} END {print n}' || true)
 if [ -n "$N5432" ] && ! iptables -S INPUT | grep 'hashlimit-name dbnew' >/dev/null; then
